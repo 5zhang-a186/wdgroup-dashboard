@@ -1,0 +1,80 @@
+"""模型汇总导出。
+
+注意：Alembic 与环境初始化需要导入全部模型，才能完成建表与迁移比对。
+"""
+
+from app.db.session import Base
+from app.models.app_meta import (
+    AppExportAudit,
+    AppImportBatch,
+    AppQueryAudit,
+    AppRole,
+    AppUser,
+    AppUserScope,
+    MetaAnomaly,
+    MetaDataFreshness,
+    MetaDqResult,
+    MetaMetricDef,
+    MetaSnapshot,
+)
+from app.models.dim import (
+    BridgeKeyAccount,
+    DimActivity,
+    DimBrand,
+    DimItem,
+    DimPlatform,
+    DimRegion,
+    DimStore,
+    DimStorePlatform,
+)
+from app.models.fact import (
+    EtlBatch,
+    FactBudgetMonthly,
+    FactDeliveryCostItem,
+    FactDeliveryDaily,
+    FactDeliverySettleMonthly,
+    FactDiscountDaily,
+    FactItemSalesDaily,
+    FactMemberDaily,
+    FactMemberKeyMonthly,
+    FactMemberTxnDaily,
+    FactReviewSnapshot,
+    FactSalesDaily,
+    FactWechatSnapshot,
+)
+
+__all__ = [
+    "Base",
+    "DimBrand",
+    "DimRegion",
+    "DimStore",
+    "DimPlatform",
+    "DimStorePlatform",
+    "DimItem",
+    "DimActivity",
+    "BridgeKeyAccount",
+    "FactSalesDaily",
+    "FactDiscountDaily",
+    "FactItemSalesDaily",
+    "FactMemberDaily",
+    "FactMemberTxnDaily",
+    "FactMemberKeyMonthly",
+    "FactDeliveryDaily",
+    "FactDeliverySettleMonthly",
+    "FactDeliveryCostItem",
+    "FactBudgetMonthly",
+    "FactReviewSnapshot",
+    "FactWechatSnapshot",
+    "EtlBatch",
+    "AppRole",
+    "AppUser",
+    "AppUserScope",
+    "AppExportAudit",
+    "AppImportBatch",
+    "AppQueryAudit",
+    "MetaMetricDef",
+    "MetaDataFreshness",
+    "MetaDqResult",
+    "MetaAnomaly",
+    "MetaSnapshot",
+]

@@ -1,0 +1,592 @@
+"""人工数据导入：把“系统后台产生的数据”与“人工填报的数据”合并进同一套事实表。
+
+设计要点（对应需求文档“数据来源”一节）：
+1. 同一门店同一天（或同一月）同一指标，以“主键覆盖”方式合并：人工导入的行会覆盖旧值。
+   因为页面所有指标都从事实表聚合，所以导入后不需要单独重算，刷新页面数字自动更新——
+   这就是“导入后与后台数据综合计算”的机制。
+2. 每类数据一个固定模板（列名固定），模板里带示例行，用户可以下载后照着填。
+3. 导入分两步：先“校验预览”（不落库，返回逐行错误），确认无误再“提交入库”（落库并记批次）。
+   避免填错一格污染整批数据。
+4. 所有导入都是 upsert 语义（有则更新、无则新增），并在 app_import_batch 留批次记录，
+   记录操作人、文件名、成功/失败行数、前若干条错误。
+5. 权限：只有市场部、财务、管理员可以导入；门店店长/区域等只读角色不允许。
+6. 口径维护：导入的列与事实表字段一一对应，不做任何隐式换算（例如百分比必须填 0-100 的数字，
+   而不是 0.85），避免“填 85 还是 0.85”的歧义。
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+from dataclasses import dataclass, field
+from datetime import date, datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.deps import UserContext
+from app.models.app_meta import AppImportBatch, MetaDataFreshness
+from app.models.dim import DimPlatform, DimStore
+from app.models.fact import (
+    FactBudgetMonthly,
+    FactDeliveryDaily,
+    FactDeliverySettleMonthly,
+    FactReviewSnapshot,
+    FactSalesDaily,
+)
+
+
+@dataclass(slots=True)
+class Column:
+    """模板列定义。"""
+
+    key: str          # CSV 表头（同时是字段中文名，便于人工填写）
+    field: str        # 对应 ORM 字段名
+    required: bool = True
+    kind: str = "str"  # str / date / month / int / float
+
+
+@dataclass(slots=True)
+class Template:
+    """一个导入模板：表名、模板名、列定义、说明。"""
+
+    code: str
+    name: str
+    description: str
+    columns: list[Column]
+    sample: list[dict] = field(default_factory=list)
+
+
+# ---------------------------------------------------------------- 模板定义
+# 表头使用中文，降低人工填报成本；导入时按表头名称匹配，列顺序可以不同。
+
+TEMPLATES: dict[str, Template] = {
+    "budget": Template(
+        code="budget",
+        name="月度预算（财务下发）",
+        description="按门店×月导入预算金额。预算口径统一为实收（net_amount），与看板“预算完成率”同源。",
+        columns=[
+            Column("门店ID", "store_id"),
+            Column("月份", "month", kind="month"),
+            Column("预算金额", "budget_amount", kind="float"),
+        ],
+        sample=[
+            {"门店ID": "S0101", "月份": "2026-12", "预算金额": "520000"},
+            {"门店ID": "S0102", "月份": "2026-12", "预算金额": "480000"},
+        ],
+    ),
+    "sales_patch": Template(
+        code="sales_patch",
+        name="营业数据补录（按门店×日）",
+        description="补录/修正某天某店的流水、优惠、实收、客流、订单数。实收应为流水减优惠，导入前请自行核对。",
+        columns=[
+            Column("门店ID", "store_id"),
+            Column("日期", "biz_date", kind="date"),
+            Column("流水", "gross_amount", kind="float"),
+            Column("优惠金额", "discount_amount", kind="float"),
+            Column("实收", "net_amount", kind="float"),
+            Column("客流", "guest_count", kind="int"),
+            Column("订单数", "order_count", kind="int"),
+        ],
+        sample=[
+            {"门店ID": "S0203", "日期": "2026-12-18", "流水": "38600", "优惠金额": "5200",
+             "实收": "33400", "客流": "412", "订单数": "268"},
+        ],
+    ),
+    "delivery_cost": Template(
+        code="delivery_cost",
+        name="外卖成本与费用（按门店×平台×日）",
+        description="导入外卖成本（食材、包装）与结算费用（佣金、配送费）。佣金/配送费留空表示尚未结算，"
+                    "不计入贡献率分母；成本覆盖率由导入行自动按日汇总。",
+        columns=[
+            Column("门店ID", "store_id"),
+            Column("平台ID", "platform_id"),
+            Column("日期", "biz_date", kind="date"),
+            Column("食材成本", "food_cost", kind="float"),
+            Column("包装成本", "pack_cost", kind="float"),
+            Column("佣金", "commission", kind="float", required=False),
+            Column("配送费", "ship_fee", kind="float", required=False),
+        ],
+        sample=[
+            {"门店ID": "S0101", "平台ID": "P_MEITUAN", "日期": "2026-12-18",
+             "食材成本": "5200", "包装成本": "860", "佣金": "1450", "配送费": "620"},
+        ],
+    ),
+    "delivery_settle": Template(
+        code="delivery_settle",
+        name="外卖月度结算（按门店×平台×月）",
+        description="导入平台账单的月度佣金、配送费、结算额。填了即视为“已结算”，会覆盖原有的缺失状态。",
+        columns=[
+            Column("门店ID", "store_id"),
+            Column("平台ID", "platform_id"),
+            Column("月份", "month", kind="month"),
+            Column("佣金", "commission", kind="float"),
+            Column("配送费", "ship_fee", kind="float"),
+            Column("结算额", "net_sales_settled", kind="float"),
+        ],
+        sample=[
+            {"门店ID": "S0204", "平台ID": "P_ELEME", "月份": "2026-11",
+             "佣金": "12000", "配送费": "4800", "结算额": "168000"},
+        ],
+    ),
+    "review": Template(
+        code="review",
+        name="点评月度快照（按门店×月）",
+        description="导入门店点评评分、评价数、差评数与差评主题分布。快照日期按当月最后一天自动生成。",
+        columns=[
+            Column("门店ID", "store_id"),
+            Column("月份", "month", kind="month"),
+            Column("评分", "rating", kind="float"),
+            Column("评价数", "review_count", kind="int"),
+            Column("差评数", "bad_count", kind="int"),
+            Column("服务差评", "bad_service", kind="int", required=False),
+            Column("环境差评", "bad_env", kind="int", required=False),
+            Column("口味差评", "bad_taste", kind="int", required=False),
+            Column("等待差评", "bad_wait", kind="int", required=False),
+            Column("价格差评", "bad_price", kind="int", required=False),
+            Column("其他差评", "bad_other", kind="int", required=False),
+            Column("收藏数", "collect_count", kind="int", required=False),
+            Column("打卡数", "checkin_count", kind="int", required=False),
+        ],
+        sample=[
+            {"门店ID": "S0101", "月份": "2026-11", "评分": "4.65", "评价数": "1280",
+             "差评数": "46", "服务差评": "18", "环境差评": "8", "口味差评": "12",
+             "等待差评": "5", "价格差评": "2", "其他差评": "1", "收藏数": "3200", "打卡数": "860"},
+        ],
+    ),
+}
+
+
+def list_templates() -> list[dict]:
+    """模板列表（给前端展示）。"""
+    return [
+        {
+            "code": t.code,
+            "name": t.name,
+            "description": t.description,
+            "columns": [
+                {"key": c.key, "field": c.field, "required": c.required, "kind": c.kind}
+                for c in t.columns
+            ],
+            "sample": t.sample,
+        }
+        for t in TEMPLATES.values()
+    ]
+
+
+def template_csv(code: str) -> bytes:
+    """生成模板 CSV（表头 + 示例行，带 BOM）。"""
+    template = TEMPLATES[code]
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow([c.key for c in template.columns])
+    for row in template.sample:
+        writer.writerow([row.get(c.key, "") for c in template.columns])
+    return ("\ufeff" + buffer.getvalue()).encode("utf-8")
+
+
+# ---------------------------------------------------------------- 解析与校验
+
+
+@dataclass(slots=True)
+class RowError:
+    row_no: int       # 表格中的行号（从 1 开始，含表头行）
+    message: str
+
+
+@dataclass(slots=True)
+class _ParsedRow:
+    row_no: int
+    values: dict
+
+
+def _parse_csv(content: bytes) -> tuple[list[str], list[dict]]:
+    """解析 CSV（兼容 UTF-8 BOM / GBK）。返回 (表头, 数据行字典列表)。"""
+    text: str | None = None
+    for encoding in ("utf-8-sig", "utf-8", "gbk"):
+        try:
+            text = content.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        raise ValueError("文件编码无法识别，请另存为 UTF-8 或 GBK 格式的 CSV")
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        raise ValueError("文件为空或缺少表头")
+    header = [h.strip() for h in reader.fieldnames]
+    rows: list[dict] = []
+    for raw in reader:
+        cleaned = {(k or "").strip(): (v or "").strip() for k, v in raw.items()}
+        if any(cleaned.values()):
+            rows.append(cleaned)
+    return header, rows
+
+
+def _to_date(text: str) -> date:
+    """支持 2026-12-18 / 2026/12/18 / 20261218 三种写法。"""
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(f"日期格式无法识别：{text}（应为 2026-12-18）")
+
+
+def _to_month(text: str) -> str:
+    """支持 2026-12 / 2026/12 / 202612。"""
+    normalized = text.replace("/", "-")
+    if len(normalized) == 6 and normalized.isdigit():
+        normalized = f"{normalized[:4]}-{normalized[4:]}"
+    try:
+        datetime.strptime(normalized, "%Y-%m")
+    except ValueError as exc:
+        raise ValueError(f"月份格式无法识别：{text}（应为 2026-12）") from exc
+    return normalized
+
+
+def _check_header(template: Template, header: list[str]) -> list[str]:
+    """表头校验：必需列必须存在，否则直接整批拒绝并说明缺了哪列。"""
+    missing = [c.key for c in template.columns if c.required and c.key not in header]
+    return missing
+
+
+def _validate_rows(
+    db: Session,
+    template: Template,
+    rows: list[dict],
+    stores: set[str],
+    platforms: set[str],
+) -> tuple[list[_ParsedRow], list[RowError]]:
+    """逐行解析与校验：类型、必填、维度是否存在、业务约束。"""
+    parsed: list[_ParsedRow] = []
+    errors: list[RowError] = []
+
+    for index, raw in enumerate(rows, start=2):  # 第 1 行是表头
+        values: dict = {}
+        row_errors: list[str] = []
+        for column in template.columns:
+            text = raw.get(column.key, "").strip()
+            if not text:
+                if column.required:
+                    row_errors.append(f"{column.key} 不能为空")
+                else:
+                    values[column.field] = None
+                continue
+            try:
+                if column.kind == "date":
+                    values[column.field] = _to_date(text)
+                elif column.kind == "month":
+                    values[column.field] = _to_month(text)
+                elif column.kind == "int":
+                    values[column.field] = int(float(text))
+                elif column.kind == "float":
+                    values[column.field] = round(float(text), 2)
+                else:
+                    values[column.field] = text
+            except ValueError as exc:
+                row_errors.append(str(exc))
+
+        # 维度存在性校验
+        store_id = values.get("store_id")
+        if store_id and store_id not in stores:
+            row_errors.append(f"门店ID {store_id} 不存在")
+        platform_id = values.get("platform_id")
+        if platform_id is not None and platform_id not in platforms:
+            row_errors.append(f"平台ID {platform_id} 不存在")
+
+        # 业务约束
+        if template.code == "sales_patch" and not row_errors:
+            gross = values.get("gross_amount") or 0
+            discount = values.get("discount_amount") or 0
+            net = values.get("net_amount") or 0
+            if discount > gross:
+                row_errors.append("优惠金额不得大于流水")
+            if abs((gross - discount) - net) > 0.01:
+                row_errors.append(f"实收({net}) 应等于 流水({gross}) − 优惠({discount})")
+
+        if row_errors:
+            errors.append(RowError(index, "；".join(row_errors)))
+            continue
+        parsed.append(_ParsedRow(index, values))
+
+    return parsed, errors
+
+
+def _load_dimensions(db: Session) -> tuple[set[str], set[str]]:
+    stores = set(db.execute(select(DimStore.store_id)).scalars().all())
+    platforms = set(db.execute(select(DimPlatform.platform_id)).scalars().all())
+    return stores, platforms
+
+
+# ---------------------------------------------------------------- 入库
+
+
+def _apply(db: Session, template: Template, parsed: list[_ParsedRow]) -> tuple[int, int]:
+    """按模板把解析行写入事实表（upsert），返回 (新增行数, 更新行数)。"""
+    inserted = 0
+    updated = 0
+
+    if template.code == "budget":
+        for row in parsed:
+            v = row.values
+            obj = db.get(FactBudgetMonthly, {"store_id": v["store_id"], "month": v["month"]})
+            if obj is None:
+                db.add(FactBudgetMonthly(store_id=v["store_id"], month=v["month"],
+                                         budget_amount=v["budget_amount"], caliber="net_amount"))
+                inserted += 1
+            else:
+                obj.budget_amount = v["budget_amount"]
+                updated += 1
+
+    elif template.code == "sales_patch":
+        for row in parsed:
+            v = row.values
+            obj = db.get(FactSalesDaily, {"store_id": v["store_id"], "biz_date": v["biz_date"]})
+            if obj is None:
+                db.add(FactSalesDaily(
+                    store_id=v["store_id"], biz_date=v["biz_date"],
+                    gross_amount=v["gross_amount"], discount_amount=v["discount_amount"],
+                    net_amount=v["net_amount"], guest_count=v["guest_count"],
+                    order_count=v["order_count"], data_status="ok",
+                ))
+                inserted += 1
+            else:
+                obj.gross_amount = v["gross_amount"]
+                obj.discount_amount = v["discount_amount"]
+                obj.net_amount = v["net_amount"]
+                obj.guest_count = v["guest_count"]
+                obj.order_count = v["order_count"]
+                obj.data_status = "ok"  # 补录即视为已补齐缺失
+                updated += 1
+
+    elif template.code == "delivery_cost":
+        for row in parsed:
+            v = row.values
+            obj = db.get(FactDeliveryDaily, {
+                "store_id": v["store_id"], "platform_id": v["platform_id"], "biz_date": v["biz_date"],
+            })
+            if obj is None:
+                # 新行没有营业额，仅记录成本与费用；net_sales_covered 置 0 记为未覆盖
+                db.add(FactDeliveryDaily(
+                    store_id=v["store_id"], platform_id=v["platform_id"], biz_date=v["biz_date"],
+                    food_cost=v["food_cost"], pack_cost=v["pack_cost"],
+                    commission=v["commission"], ship_fee=v["ship_fee"],
+                ))
+                inserted += 1
+            else:
+                obj.food_cost = v["food_cost"]
+                obj.pack_cost = v["pack_cost"]
+                obj.commission = v["commission"]
+                obj.ship_fee = v["ship_fee"]
+                if v["commission"] is not None and v["ship_fee"] is not None:
+                    obj.data_status = "ok"
+                updated += 1
+
+    elif template.code == "delivery_settle":
+        for row in parsed:
+            v = row.values
+            obj = db.get(FactDeliverySettleMonthly, {
+                "store_id": v["store_id"], "platform_id": v["platform_id"], "month": v["month"],
+            })
+            if obj is None:
+                db.add(FactDeliverySettleMonthly(
+                    store_id=v["store_id"], platform_id=v["platform_id"], month=v["month"],
+                    commission=v["commission"], ship_fee=v["ship_fee"],
+                    net_sales_settled=v["net_sales_settled"], settle_status="ok",
+                ))
+                inserted += 1
+            else:
+                obj.commission = v["commission"]
+                obj.ship_fee = v["ship_fee"]
+                obj.net_sales_settled = v["net_sales_settled"]
+                obj.settle_status = "ok"
+                updated += 1
+
+    elif template.code == "review":
+        for row in parsed:
+            v = row.values
+            month = v["month"]
+            snapshot_date = _month_end(month)
+            obj = db.get(FactReviewSnapshot, {"store_id": v["store_id"], "snapshot_date": snapshot_date})
+            payload = {
+                "rating": v["rating"], "review_count": v["review_count"], "bad_count": v["bad_count"],
+                "bad_service": v["bad_service"] or 0, "bad_env": v["bad_env"] or 0,
+                "bad_taste": v["bad_taste"] or 0, "bad_wait": v["bad_wait"] or 0,
+                "bad_price": v["bad_price"] or 0, "bad_other": v["bad_other"] or 0,
+                "collect_count": v["collect_count"] or 0, "checkin_count": v["checkin_count"] or 0,
+            }
+            if obj is None:
+                db.add(FactReviewSnapshot(store_id=v["store_id"], snapshot_date=snapshot_date, **payload))
+                inserted += 1
+            else:
+                for key, value in payload.items():
+                    setattr(obj, key, value)
+                updated += 1
+
+    else:
+        raise ValueError(f"未知模板：{template.code}")
+
+    return inserted, updated
+
+
+def _month_end(month: str) -> date:
+    """月份最后一天（2026-11 → 2026-11-30）。"""
+    from datetime import timedelta
+
+    year, mm = int(month[:4]), int(month[5:7])
+    next_first = date(year + 1, 1, 1) if mm == 12 else date(year, mm + 1, 1)
+    return next_first - timedelta(days=1)
+
+
+# ---------------------------------------------------------------- 对外接口
+
+
+def preview_import(
+    db: Session, template_code: str, file_name: str, content: bytes
+) -> dict:
+    """校验预览：不落库，返回可导入行数与逐行错误。"""
+    template = TEMPLATES.get(template_code)
+    if template is None:
+        raise KeyError(f"未知导入模板：{template_code}")
+    header, rows = _parse_csv(content)
+    missing_cols = _check_header(template, header)
+    if missing_cols:
+        return {
+            "template_code": template_code,
+            "template_name": template.name,
+            "file_name": file_name,
+            "total_rows": len(rows),
+            "valid_rows": 0,
+            "error_rows": len(rows),
+            "errors": [{"row_no": 1, "message": f"缺少必需列：{'、'.join(missing_cols)}"}],
+            "preview": [],
+        }
+    stores, platforms = _load_dimensions(db)
+    parsed, errors = _validate_rows(db, template, rows, stores, platforms)
+    return {
+        "template_code": template_code,
+        "template_name": template.name,
+        "file_name": file_name,
+        "total_rows": len(rows),
+        "valid_rows": len(parsed),
+        "error_rows": len(errors),
+        "errors": [{"row_no": e.row_no, "message": e.message} for e in errors[:50]],
+        "preview": parsed[:5] and [p.values for p in parsed[:5]] or [],
+    }
+
+
+def submit_import(
+    db: Session, ctx: UserContext, template_code: str, file_name: str, content: bytes
+) -> dict:
+    """正式导入：校验通过的行入库，失败行不入库；记录批次。"""
+    template = TEMPLATES.get(template_code)
+    if template is None:
+        raise KeyError(f"未知导入模板：{template_code}")
+    header, rows = _parse_csv(content)
+    missing_cols = _check_header(template, header)
+    if missing_cols:
+        raise ValueError(f"缺少必需列：{'、'.join(missing_cols)}")
+
+    stores, platforms = _load_dimensions(db)
+    parsed, errors = _validate_rows(db, template, rows, stores, platforms)
+
+    inserted = updated = 0
+    if parsed:
+        inserted, updated = _apply(db, template, parsed)
+
+    # 数据更新时间同步刷新：只有确有行入库时才改，避免“整批校验失败也刷新更新时间”的误导
+    if parsed:
+        _touch_freshness(db, template.code)
+
+    if errors and parsed:
+        status = "partial"
+    elif errors:
+        status = "failed"
+    else:
+        status = "success"
+
+    batch = AppImportBatch(
+        batch_no=f"IM{datetime.now().strftime('%Y%m%d%H%M%S%f')[:18]}",
+        template_code=template.code,
+        template_name=template.name,
+        file_name=file_name,
+        user_id=ctx.user_id,
+        user_name=ctx.display_name,
+        status=status,
+        total_rows=len(rows),
+        success_rows=len(parsed),
+        failed_rows=len(errors),
+        insert_rows=inserted,
+        update_rows=updated,
+        error_preview=json.dumps(
+            [{"row_no": e.row_no, "message": e.message} for e in errors[:20]], ensure_ascii=False
+        ),
+    )
+    db.add(batch)
+    db.commit()
+
+    return {
+        "batch_no": batch.batch_no,
+        "template_code": template.code,
+        "template_name": template.name,
+        "status": status,
+        "total_rows": len(rows),
+        "success_rows": len(parsed),
+        "failed_rows": len(errors),
+        "insert_rows": inserted,
+        "update_rows": updated,
+        "errors": [{"row_no": e.row_no, "message": e.message} for e in errors[:50]],
+    }
+
+
+# 模板 code → 影响的数据域（用于刷新“数据更新时间”）
+_DOMAIN_MAP = {
+    "budget": "sales",
+    "sales_patch": "sales",
+    "delivery_cost": "delivery",
+    "delivery_settle": "delivery",
+    "review": "review",
+}
+
+
+def _touch_freshness(db: Session, template_code: str) -> None:
+    """更新对应数据域的入仓时间与备注。
+
+    备注用固定后缀标记“最近一次包含人工导入”，重复导入时不重复追加，保持文案幂等。
+    """
+    domain = _DOMAIN_MAP.get(template_code)
+    if not domain:
+        return
+    row = db.get(MetaDataFreshness, domain)
+    if row is not None:
+        row.etl_time = datetime.now()
+        suffix = "；最近一次包含人工导入"
+        if not (row.note or "").endswith(suffix):
+            row.note = f"{row.note}{suffix}"
+
+
+def list_batches(db: Session, limit: int = 30) -> list[dict]:
+    """最近导入批次记录（新→旧）。"""
+    rows = db.execute(
+        select(AppImportBatch).order_by(AppImportBatch.id.desc()).limit(limit)
+    ).scalars().all()
+    return [
+        {
+            "id": b.id,
+            "batch_no": b.batch_no,
+            "template_code": b.template_code,
+            "template_name": b.template_name,
+            "file_name": b.file_name,
+            "user_name": b.user_name,
+            "status": b.status,
+            "total_rows": b.total_rows,
+            "success_rows": b.success_rows,
+            "failed_rows": b.failed_rows,
+            "insert_rows": b.insert_rows,
+            "update_rows": b.update_rows,
+            "created_at": b.created_at.strftime("%Y-%m-%d %H:%M:%S") if b.created_at else "",
+        }
+        for b in rows
+    ]

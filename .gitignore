@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 本地数据库与日志
+backend/data/
+*.db
+*.sqlite3
+*.log
+
+# 环境变量（含密钥，不提交）
+.env
+.env.local
+
+# 前端
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# 编辑器和系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 临时产物
+*.tmp
+.cache/

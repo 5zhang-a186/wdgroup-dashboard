@@ -1,0 +1,507 @@
+<script setup lang="ts">
+/**
+ * 数据导入 / 导入记录页（顶部菜单「导入记录」）。
+ *
+ * 背景：看板里的数字默认来自演示种子数据，但实际运营中有些数据（预算、营业补录、
+ * 外卖成本与结算、点评快照）需要人工从表格导入，另一些由业务系统后台产生。
+ * 两类数据最终写入同一张事实表，所有指标都从事实表聚合，所以导入后看板数字会自动
+ * 与后台数据综合计算，不需要额外“重算”按钮。
+ *
+ * 入口分工：导入的主入口是各看板卡片标题右侧的「导入」按钮（SectionImportButton），
+ * 打开即对应这张卡片/模板，导完当前页自动刷新；本页保留作为集中入口，
+ * 重点是下方「导入记录」（批次号、操作人、成功/失败行数、错误明细）供审计回溯。
+ *
+ * 流程分两步，避免填错一格污染整批数据：
+ *   选择模板 → 下载模板 CSV → 上传文件 → 校验预览（不落库，逐行报错）→ 确认提交入库。
+ * 提交后会写一条导入批次记录，并刷新概览页的“数据更新时间”。
+ *
+ * 权限：仅市场部 / 财务 / 管理员可导入，其他角色在后端会被 403 拒绝，这里直接提示。
+ */
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { api } from '@/api'
+import { useFilterStore } from '@/stores/filter'
+import PanelCard from '@/components/PanelCard.vue'
+import type { ImportBatch, ImportPreview, ImportSubmitResult } from '@/types'
+
+const store = useFilterStore()
+
+/** 与后端 IMPORT_ROLES 保持一致 */
+const IMPORT_ROLES = ['mkt', 'fin', 'admin']
+const canImport = computed(() => IMPORT_ROLES.includes(store.role))
+
+type TemplateItem = {
+  code: string
+  name: string
+  description: string
+  // key 是 CSV 表头（中文列名），field 是字段名（预览行数据的键）
+  columns: Array<{ key: string; field: string; required: boolean; kind: string }>
+  sample: Array<Record<string, string>>
+}
+
+const templates = ref<TemplateItem[]>([])
+const loading = ref(false)
+const selectedCode = ref('')
+const selected = computed(() => templates.value.find((t) => t.code === selectedCode.value) || null)
+
+/** 当前选择的待导入文件 */
+const file = ref<File | null>(null)
+const previewing = ref(false)
+const submitting = ref(false)
+const preview = ref<ImportPreview | null>(null)
+const result = ref<ImportSubmitResult | null>(null)
+const errorMsg = ref('')
+const batches = ref<ImportBatch[]>([])
+const batchesLoading = ref(false)
+
+/** 类型名转中文，便于阅读 */
+const KIND_LABEL: Record<string, string> = {
+  str: '文本',
+  date: '日期（YYYY-MM-DD）',
+  month: '月份（YYYY-MM）',
+  int: '整数',
+  float: '数值'
+}
+
+function selectTemplate(code: string) {
+  selectedCode.value = code
+  file.value = null
+  preview.value = null
+  result.value = null
+  errorMsg.value = ''
+}
+
+/** 下载模板 CSV：直接新窗口打开后端地址 */
+function downloadTemplate() {
+  if (!selected.value) return
+  window.open(api.importTemplateUrl(selected.value.code), '_blank')
+}
+
+function onFileChange(uploadFile: any) {
+  const raw = uploadFile.raw as File | undefined
+  if (!raw) return
+  // 仅接受 CSV / TXT，模板固定为 UTF-8 CSV
+  if (!/\.(csv|txt)$/i.test(raw.name)) {
+    ElMessage.warning('请上传 CSV 文件（Excel 可“另存为 CSV”）')
+    return
+  }
+  file.value = raw
+  preview.value = null
+  result.value = null
+  errorMsg.value = ''
+}
+
+function clearFile() {
+  file.value = null
+  preview.value = null
+  result.value = null
+  errorMsg.value = ''
+}
+
+/** 第一步：校验预览（不入库） */
+async function runPreview() {
+  if (!selected.value || !file.value) {
+    ElMessage.warning('请先选择模板并上传文件')
+    return
+  }
+  previewing.value = true
+  errorMsg.value = ''
+  result.value = null
+  try {
+    preview.value = await api.importPreview(selected.value.code, file.value)
+  } catch (error: any) {
+    errorMsg.value = extractError(error)
+  } finally {
+    previewing.value = false
+  }
+}
+
+/** 第二步：确认提交入库 */
+async function runSubmit() {
+  if (!selected.value || !file.value) return
+  submitting.value = true
+  errorMsg.value = ''
+  try {
+    result.value = await api.importSubmit(selected.value.code, file.value)
+    if (result.value.failed_rows > 0 && result.value.success_rows === 0) {
+      ElMessage.warning('本次没有成功入库的行，请根据错误信息修正后重试')
+    } else {
+      ElMessage.success(
+        `导入完成：成功 ${result.value.success_rows} 行（新增 ${result.value.insert_rows}、更新 ${result.value.update_rows}），失败 ${result.value.failed_rows} 行`
+      )
+    }
+    preview.value = null
+    await loadBatches()
+  } catch (error: any) {
+    errorMsg.value = extractError(error)
+  } finally {
+    submitting.value = false
+  }
+}
+
+/** 后端错误体统一为 {detail}，axios/自定义包装下取多层 structure */
+function extractError(error: any): string {
+  const data = error?.response?.data || error?.data || error
+  if (typeof data?.detail === 'string') return data.detail
+  if (typeof data?.message === 'string' && data.message !== 'ok') return data.message
+  return error?.message || '操作失败'
+}
+
+async function loadTemplates() {
+  loading.value = true
+  try {
+    templates.value = await api.importTemplates()
+    if (!selectedCode.value && templates.value.length) {
+      selectedCode.value = templates.value[0].code
+    }
+  } catch (error: any) {
+    errorMsg.value = extractError(error)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadBatches() {
+  batchesLoading.value = true
+  try {
+    batches.value = await api.importBatches()
+  } catch {
+    // 列表拉取失败不阻塞主流程
+  } finally {
+    batchesLoading.value = false
+  }
+}
+
+onMounted(async () => {
+  await loadTemplates()
+  await loadBatches()
+})
+</script>
+
+<template>
+  <div v-loading="loading">
+    <div v-if="!canImport" class="notice notice-warn">
+      当前角色（{{ store.role }}）没有数据导入权限。数据导入仅限市场部、财务、管理员使用；
+      如需导入请联系管理员，或在右上角切换演示角色。
+    </div>
+
+    <template v-else>
+      <div class="notice notice-info mb12">
+        <div>
+          导入入口在各看板卡片标题右侧的「导入」按钮（导完当前页自动刷新）；本页用于按模板集中导入与查看「导入记录」。
+        </div>
+        <div class="mt10">
+          导入的数据会与后台系统产生的事实数据写入同一张表，看板指标自动重新聚合计算。
+          每条记录以「门店 / 日期或月份」为唯一键覆盖更新（有则更新、无则新增），
+          同一批上传中校验不通过的行会被跳过并逐行提示，不会污染整批数据。
+        </div>
+      </div>
+
+      <div class="import-layout">
+        <!-- 左侧：模板列表 -->
+        <PanelCard title="① 选择导入模板" :hint="`共 ${templates.length} 类`">
+          <div class="tpl-list">
+            <div
+              v-for="tpl in templates"
+              :key="tpl.code"
+              class="tpl-item"
+              :class="{ active: tpl.code === selectedCode }"
+              @click="selectTemplate(tpl.code)"
+            >
+              <div class="tpl-name">{{ tpl.name }}</div>
+              <div class="tpl-desc">{{ tpl.description }}</div>
+            </div>
+          </div>
+        </PanelCard>
+
+        <!-- 右侧：模板详情 + 上传 + 预览/结果 -->
+        <div class="import-main">
+          <PanelCard v-if="selected" :title="selected.name" hint="列名固定，按表头匹配，列顺序可变">
+            <template #actions>
+              <el-button size="small" @click="downloadTemplate">下载模板 CSV</el-button>
+            </template>
+
+            <div class="tpl-meta">
+              <div class="tpl-meta-desc">{{ selected.description }}</div>
+              <table class="col-table">
+                <thead>
+                  <tr>
+                    <th>列名（表头）</th>
+                    <th>是否必填</th>
+                    <th>类型</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="col in selected.columns" :key="col.key">
+                    <td><code>{{ col.key }}</code></td>
+                    <td>{{ col.required ? '必填' : '选填' }}</td>
+                    <td>{{ KIND_LABEL[col.kind] || col.kind }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div v-if="selected.sample.length" class="sample-box">
+                <div class="sample-title">示例行</div>
+                <div v-for="(row, i) in selected.sample" :key="i" class="sample-row">
+                  {{ selected.columns.map((c) => `${c.key}=${row[c.key] ?? ''}`).join('　') }}
+                </div>
+              </div>
+            </div>
+          </PanelCard>
+
+          <PanelCard v-if="selected" class="mt12" title="② 上传文件并校验" hint="不会立刻入库，先预览">
+            <div class="upload-row">
+              <el-upload
+                :auto-upload="false"
+                :show-file-list="false"
+                accept=".csv,.txt"
+                :on-change="onFileChange"
+              >
+                <el-button type="primary">选择 CSV 文件</el-button>
+              </el-upload>
+              <span v-if="file" class="file-name">{{ file.name }}（{{ (file.size / 1024).toFixed(1) }} KB）</span>
+              <span v-else class="file-hint">支持 .csv / .txt，UTF-8 编码</span>
+              <el-button v-if="file" link @click="clearFile">清除</el-button>
+              <div style="flex: 1"></div>
+              <el-button :disabled="!file" :loading="previewing" @click="runPreview">校验预览</el-button>
+            </div>
+
+            <div v-if="errorMsg" class="notice notice-err mt12">{{ errorMsg }}</div>
+
+            <!-- 预览结果 -->
+            <template v-if="preview">
+              <div class="prev-stats mt12">
+                <span>共 <b>{{ preview.total_rows }}</b> 行</span>
+                <span class="ok">可导入 <b>{{ preview.valid_rows }}</b> 行</span>
+                <span v-if="preview.error_rows" class="err">错误 <b>{{ preview.error_rows }}</b> 行</span>
+              </div>
+
+              <div v-if="preview.errors.length" class="err-box mt10">
+                <div class="err-title">错误明细（前 {{ preview.errors.length }} 条）</div>
+                <div v-for="err in preview.errors" :key="`${err.row_no}-${err.message}`" class="err-row">
+                  第 {{ err.row_no }} 行：{{ err.message }}
+                </div>
+              </div>
+
+              <template v-if="preview.valid_rows > 0">
+                <div class="prev-title mt12">数据预览（前 10 行，格式已校验通过）</div>
+                <el-table :data="preview.preview.slice(0, 10)" size="small" max-height="320">
+                  <el-table-column
+                    v-for="col in selected.columns"
+                    :key="col.field"
+                    :prop="col.field"
+                    :label="col.key"
+                    min-width="120"
+                  />
+                </el-table>
+                <div class="submit-row">
+                  <el-button type="primary" :loading="submitting" @click="runSubmit">
+                    确认导入 {{ preview.valid_rows }} 行
+                  </el-button>
+                </div>
+              </template>
+            </template>
+
+            <!-- 提交结果 -->
+            <div v-if="result" class="result-box mt12">
+              <div class="result-title">导入完成 · 批次号 {{ result.batch_no }}</div>
+              <div class="prev-stats">
+                <span>总行数 <b>{{ result.total_rows }}</b></span>
+                <span class="ok">成功 <b>{{ result.success_rows }}</b>（新增 {{ result.insert_rows }} / 更新 {{ result.update_rows }}）</span>
+                <span v-if="result.failed_rows" class="err">失败 <b>{{ result.failed_rows }}</b></span>
+              </div>
+              <div v-if="result.errors.length" class="err-box mt10">
+                <div class="err-title">失败行错误（前 {{ result.errors.length }} 条）</div>
+                <div v-for="err in result.errors" :key="`${err.row_no}-${err.message}`" class="err-row">
+                  第 {{ err.row_no }} 行：{{ err.message }}
+                </div>
+              </div>
+              <div class="result-note mt10">
+                数据已入库，各看板页面刷新后即按新数据重新聚合。可到「首页经营总览 → 数据更新时间」查看该数据域的更新时间。
+              </div>
+            </div>
+          </PanelCard>
+        </div>
+      </div>
+
+      <!-- 导入批次记录 -->
+      <PanelCard class="mt12" title="导入记录" hint="最近 30 条">
+        <template #actions>
+          <el-button size="small" @click="loadBatches" :loading="batchesLoading">刷新</el-button>
+        </template>
+        <el-table :data="batches" size="small" max-height="360" v-loading="batchesLoading">
+          <el-table-column prop="batch_no" label="批次号" width="180" />
+          <el-table-column prop="template_name" label="模板" min-width="160" />
+          <el-table-column prop="file_name" label="文件名" min-width="140" />
+          <el-table-column prop="user_name" label="操作人" width="110" />
+          <el-table-column label="总/成功/失败" width="130" align="center">
+            <template #default="{ row }">
+              {{ row.total_rows }} / {{ row.success_rows }} / {{ row.failed_rows }}
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="90" align="center">
+            <template #default="{ row }">
+              <span class="status" :class="row.status === 'success' ? 'status-ok' : row.status === 'partial' ? 'status-pending' : 'status-missing'">
+                {{ row.status === 'success' ? '成功' : row.status === 'partial' ? '部分成功' : '失败' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="created_at" label="导入时间" width="170" />
+        </el-table>
+      </PanelCard>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.mb12 { margin-bottom: 12px; }
+
+.import-layout {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.tpl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tpl-item {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.tpl-item:hover { border-color: var(--accent); }
+.tpl-item.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tpl-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tpl-desc {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.tpl-meta-desc {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+
+.col-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.col-table th,
+.col-table td {
+  border: 1px solid var(--line);
+  padding: 5px 8px;
+  text-align: left;
+}
+
+.col-table th {
+  background: #f7f9fc;
+  color: var(--muted-2);
+  font-weight: 600;
+}
+
+.col-table code {
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.sample-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #f7f9fc;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sample-title { font-weight: 600; margin-bottom: 4px; }
+.sample-row { line-height: 1.7; }
+
+.upload-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.file-name { font-size: 12px; color: var(--text); }
+.file-hint { font-size: 12px; color: var(--muted-2); }
+
+.prev-stats {
+  display: flex;
+  gap: 18px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.prev-stats b { font-size: 14px; }
+.prev-stats .ok b { color: #1a7f37; }
+.prev-stats .err b { color: #b42318; }
+
+.err-box {
+  padding: 8px 10px;
+  background: #fdf0ee;
+  border: 1px solid #f6d3cd;
+  border-radius: 6px;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.err-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #a3392b;
+  margin-bottom: 4px;
+}
+
+.err-row {
+  font-size: 12px;
+  color: #a3392b;
+  line-height: 1.7;
+}
+
+.prev-title { font-size: 12px; color: var(--muted-2); margin-bottom: 6px; }
+
+.submit-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.result-box {
+  padding: 10px 12px;
+  background: #f2fbf4;
+  border: 1px solid #cbe9d0;
+  border-radius: 8px;
+}
+
+.result-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1a7f37;
+  margin-bottom: 6px;
+}
+
+.result-note { font-size: 12px; color: var(--muted); line-height: 1.6; }
+</style>

@@ -1,0 +1,3079 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WD 集团市场部运营数据看板 · 演示</title>
+<style>
+:root{
+  --bg:#f3f5f8; --panel:#fff; --ink:#111827; --ink-2:#374151; --muted:#6b7280;
+  --line:#e5e7eb; --line-2:#eef1f5; --accent:#1f5fbf; --accent-soft:#eef3fd;
+  --up:#0f7b45; --down:#c0392b; --warn:#b45309; --warn-bg:#fef6e7;
+  --gray-bg:#f3f4f6; --purple:#6d28d9; --radius:12px;
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 6px 18px rgba(16,24,40,.05);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--ink);
+  font:13px/1.55 "PingFang SC","Microsoft YaHei","Hiragino Sans GB",-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+h1,h2,h3,h4{margin:0;font-weight:600}
+button{font-family:inherit}
+select,input{font-family:inherit;font-size:12.5px;color:var(--ink)}
+
+/* top bar */
+.topbar{display:flex;align-items:center;gap:12px;padding:0 20px;height:58px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:40}
+.logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#111827,#374151);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;letter-spacing:.5px;font-size:12px}
+.headline h1{font-size:16px;font-weight:700;letter-spacing:.2px;color:#0f172a}
+.headline .sub{margin:1px 0 0;font-size:10.5px;color:#98a1b0;letter-spacing:.1px}
+.demo{background:var(--warn-bg);color:var(--warn);border:1px solid #f3d9a4;border-radius:5px;padding:1px 6px;font-size:10.5px;margin-right:4px}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.role-wrap{display:flex;align-items:center;gap:4px;height:32px;padding:0 4px 0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.role-wrap:hover{border-color:#c3d1e6}
+.role-wrap select{border:none;background:transparent;height:28px;padding:0 4px;font-size:12.5px;color:var(--ink);outline:none;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink-2);font-size:12.5px;cursor:pointer;transition:all .15s;box-shadow:0 1px 1px rgba(16,24,40,.03);white-space:nowrap}
+.btn svg{width:14px;height:14px;flex:none}
+.btn:hover{border-color:#c3d1e6;color:var(--ink);box-shadow:0 3px 8px rgba(16,24,40,.08);transform:translateY(-1px)}
+.btn:active{transform:translateY(0);box-shadow:none}
+.btn.primary{background:linear-gradient(135deg,#2f6fe8,#1f5fbf);border-color:#1f5fbf;color:#fff;box-shadow:0 2px 8px rgba(31,95,191,.24)}
+.btn.primary:hover{background:linear-gradient(135deg,#2a66da,#1b56ae);border-color:#1b56ae;color:#fff;box-shadow:0 4px 12px rgba(31,95,191,.3)}
+.btn.ghost{background:#fff}
+.btn.small{height:28px;padding:0 10px;font-size:12px}
+
+/* tabs */
+.tabs{display:flex;gap:2px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:58px;z-index:39;overflow-x:auto}
+.tabs button{background:none;border:none;border-bottom:3px solid transparent;height:50px;padding:0 16px;font-size:13px;color:#8b93a1;cursor:pointer;white-space:nowrap;transition:color .15s,font-size .15s;letter-spacing:.2px}
+.tabs button:hover{color:var(--ink)}
+.tabs button.active{color:#15489c;border-bottom-color:var(--accent);font-size:15px;font-weight:700}
+
+/* filters */
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 20px;background:#fbfcfe;border-bottom:1px solid var(--line);position:sticky;top:108px;z-index:38}
+.fgroup{display:flex;flex-direction:row;align-items:center;gap:6px}
+.fgroup label{font-size:11px;color:#9099a8;letter-spacing:.2px;white-space:nowrap}
+.fgroup select,.fgroup input{border:1px solid var(--line);border-radius:7px;background:#fff;padding:0 9px;min-width:100px;height:32px;color:var(--ink-2);transition:border-color .15s,box-shadow .15s}
+.fgroup select:hover,.fgroup input:hover{border-color:#c3d1e6}
+.fgroup select:focus,.fgroup input:focus{outline:none;border-color:#9dbbec;box-shadow:0 0 0 3px #eaf2ff}
+.fgroup.range{flex-direction:row;align-items:center;gap:6px}
+.fgroup.range input{min-width:126px}
+.tilde{color:var(--muted);font-size:11px}
+.fgroup.platform-only.hide{display:none}
+.mini-select{border:1px solid var(--line);border-radius:7px;padding:0 9px;height:30px;background:#fff;color:var(--ink-2);font-size:12.5px;transition:border-color .15s}
+.mini-select:hover{border-color:#c3d1e6}
+.mini-select:focus{outline:none;border-color:#9dbbec;box-shadow:0 0 0 3px #eaf2ff}
+.item-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.item-filters .lbl{font-size:11.5px;color:#7a828f}
+
+/* layout */
+main{padding:14px 20px 36px;max-width:none;margin:0 auto}
+.crumb-bar{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+.crumbs{font-size:12px;color:#8b93a1;display:flex;align-items:center;gap:6px}
+.crumbs b{color:#0f172a;font-size:13.5px;font-weight:700}
+.crumbs a{color:var(--accent);cursor:pointer;text-decoration:none;font-size:12px}
+.crumbs a:hover{text-decoration:underline}
+.scope-chip{margin-left:auto;font-size:11px;color:var(--accent);background:var(--accent-soft);border:1px solid #d6e2f8;border-radius:20px;padding:3px 11px}
+.foot{margin-top:26px;font-size:10.5px;color:#9aa3b2;line-height:1.7;border-top:1px dashed var(--line);padding-top:12px}
+
+.grid{display:grid;gap:10px;align-items:stretch}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.g23{grid-template-columns:2fr 1fr}
+.g32{grid-template-columns:1fr 2fr}
+.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow);min-width:0;display:flex;flex-direction:column}
+.card-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex:none}
+.card-head h3{font-size:14px;font-weight:650;color:#0f172a;letter-spacing:.2px;display:flex;align-items:center;gap:7px}
+.card-head h3:before{content:"";width:3px;height:13px;border-radius:2px;background:linear-gradient(#3b7cf0,#1f5fbf)}
+.card-head .hint{font-size:10.5px;color:#98a1b0;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-head .right{margin-left:auto;display:flex;gap:6px;align-items:center;flex:none}
+.link{display:inline-flex;align-items:center;height:26px;padding:0 9px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink-2);font-size:11.5px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.link:hover{border-color:#c3d1e6;color:var(--accent);background:#f7faff}
+
+/* kpi */
+.kpi{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:11px 12px;box-shadow:var(--shadow);position:relative;min-width:0;transition:box-shadow .15s,border-color .15s}
+.kpi:hover{border-color:#d6e2f8;box-shadow:0 4px 14px rgba(16,24,40,.07)}
+.kpi .k-label{font-size:10.5px;color:#9099a8;letter-spacing:.3px;display:flex;align-items:center;gap:5px}
+.kpi .k-val{font-size:24px;font-weight:700;letter-spacing:-.6px;margin:5px 0 2px;line-height:1.12;color:#0f172a}
+.kpi .k-val small{font-size:11.5px;color:#9099a8;font-weight:400;margin-left:3px;letter-spacing:0}
+.kpi .k-meta{font-size:11px;color:#9099a8;display:flex;gap:9px;flex-wrap:wrap}
+.kpi .tag{position:absolute;right:10px;top:10px}
+.dlat{font-weight:600}
+.dlat.up{color:var(--up)}
+.dlat.down{color:var(--down)}
+.dlat.flat{color:var(--muted)}
+.muted{color:var(--muted)}
+
+/* table */
+.tbl-wrap{overflow:auto;max-width:100%}
+table.tbl{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+.tbl th{background:#f7f9fc;color:#98a1b0;font-weight:500;font-size:10.5px;letter-spacing:.3px;text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);position:sticky;top:0}
+.tbl td{padding:7px 10px;border-bottom:1px solid var(--line-2);font-size:12.5px;color:#2b3444}
+.tbl td.r{font-weight:550;font-variant-numeric:tabular-nums;color:#111827}
+.tbl tbody tr td:first-child{font-weight:600;color:#0f172a}
+.tbl tbody tr:hover{background:#fafcff}
+.tbl .r{text-align:right}
+.tbl .c{text-align:center}
+.tbl tr.clickable{cursor:pointer}
+.tbl tr.clickable:hover{background:#f2f7ff}
+.num{font-variant-numeric:tabular-nums}
+
+/* chips */
+.chip{display:inline-block;padding:1px 7px;border-radius:5px;font-size:10.5px;line-height:1.7;border:1px solid transparent;white-space:nowrap}
+.chip.ok{color:#0f7b45;background:#eaf7ef;border-color:#c9e9d5}
+.chip.na{color:#6b7280;background:#f3f4f6;border-color:#e5e7eb}
+.chip.pending{color:#b45309;background:#fef6e7;border-color:#f5dfb0}
+.chip.finance{color:#1f5fbf;background:#eef3fd;border-color:#cfe0fb}
+.chip.missing{color:#c0392b;background:#fdeeec;border-color:#f6cfc9}
+.chip.mismatch{color:#6d28d9;background:#f3edfd;border-color:#ded0fa}
+.chip.closed{color:#4b5563;background:#eef0f3;border-color:#dfe3e8}
+
+/* meter list */
+.meter{display:grid;grid-template-columns:96px 1fr 62px;align-items:center;gap:9px;margin:6px 0;font-size:12px}
+.meter .bar{height:9px;border-radius:5px;background:#eef1f5;overflow:hidden}
+.meter .bar i{display:block;height:100%;border-radius:5px}
+.meter .val{text-align:right;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.meter .nm{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* misc */
+.notice{display:flex;gap:9px;align-items:flex-start;padding:9px 12px;border-radius:9px;font-size:11.5px;line-height:1.65}
+.notice.warn{background:#fffaf0;border:1px solid #f6e2b6;color:#8a5a06}
+.notice.info{background:#f4f8ff;border:1px solid #d9e6fb;color:#1c4e9d}
+.notice.err{background:#fdf0ee;border:1px solid #f6d3cd;color:#a3392b}
+.notice b{font-weight:600}
+.stat-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.stat-strip .s{border:1px solid var(--line-2);border-radius:9px;padding:8px 11px;background:#fcfdff}
+.stat-strip .s .l{font-size:11px;color:var(--muted)}
+.stat-strip .s .v{font-size:15px;font-weight:600;margin-top:2px}
+.time-list{display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0}
+.time-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line-2)}
+.time-row:last-child{border-bottom:none}
+.time-row .d{font-size:12px;font-weight:600;color:var(--ink-2);min-width:64px;white-space:nowrap}
+.time-row .n{flex:1;font-size:10.5px;color:#98a1b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.time-row .t{font-size:11.5px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);align-items:center}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.chart{display:block;width:100%}
+.chart text{font-family:inherit}
+.chart .grid{stroke:#eef1f5;stroke-width:1}
+.chart .axis{fill:#98a1b0;font-size:10px}
+.chart .bar-hit{cursor:pointer}
+
+/* drawer + panels */
+.mask{position:fixed;inset:0;background:rgba(17,24,39,.32);opacity:0;pointer-events:none;transition:.2s;z-index:60}
+.mask.show{opacity:1;pointer-events:auto}
+.drawer,.ai-panel{position:fixed;top:0;right:0;height:100%;background:#fff;z-index:70;transform:translateX(102%);transition:transform .24s ease;display:flex;flex-direction:column;box-shadow:-8px 0 28px rgba(16,24,40,.12)}
+.drawer{width:min(880px,94vw)}
+.ai-panel{width:min(480px,94vw)}
+.drawer.show,.ai-panel.show{transform:translateX(0)}
+.panel-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.panel-head h3{font-size:14px}
+.panel-acts{margin-left:auto;display:flex;gap:8px}
+.drawer-body{padding:14px 18px 30px;overflow:auto;flex:1}
+.panel-note{font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.7}
+
+/* ai */
+.ai-body{display:flex;flex-direction:column;flex:1;min-height:0}
+.ai-presets{display:flex;gap:7px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line-2)}
+.ai-presets button{font-size:11.5px;border:1px solid #d9e6fb;background:#f6f9ff;color:#1c4e9d;border-radius:16px;padding:4px 10px;cursor:pointer}
+.ai-presets button:hover{background:#eaf2ff}
+.ai-log{flex:1;overflow:auto;padding:14px 16px}
+.ai-hint{font-size:11.5px;color:var(--muted);line-height:1.8;background:#fafbfd;border:1px dashed var(--line);border-radius:9px;padding:10px 12px}
+.ai-item{margin-bottom:16px}
+.ai-q{background:var(--accent-soft);border:1px solid #d9e6fb;color:#173f7a;border-radius:9px;padding:8px 11px;font-size:12.5px;margin-bottom:9px}
+.ai-a{font-size:12.5px;line-height:1.75;color:var(--ink-2)}
+.ai-a h4{font-size:12.5px;margin:10px 0 5px}
+.ai-a .ref{font-size:11px;color:#9aa3b2;margin-top:8px;border-top:1px dashed var(--line);padding-top:7px}
+.ai-input{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:#fafbfd}
+.ai-input input{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:12.5px}
+.ai-input input:focus{outline:none;border-color:#9dbbec;box-shadow:0 0 0 3px #eaf2ff}
+.followups{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.followups button{font-size:11px;border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 9px;cursor:pointer;color:var(--ink-2)}
+
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(17,24,39,.4);z-index:80;display:none;align-items:center;justify-content:center;padding:24px}
+.modal.show{display:flex}
+.modal-box{background:#fff;border-radius:14px;width:min(1080px,96vw);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(16,24,40,.24)}
+.modal-body{padding:16px 20px 24px;overflow:auto}
+.guide-item{display:grid;grid-template-columns:26px 1fr;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line-2)}
+.guide-item .no{width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600}
+.guide-item b{display:block;font-size:12.5px;margin-bottom:2px}
+.guide-item p{margin:0;font-size:11.5px;color:var(--muted);line-height:1.7}
+
+/* tooltip + toast */
+.chart-tip{position:fixed;z-index:100;background:rgba(17,24,39,.94);color:#fff;font-size:11.5px;line-height:1.65;padding:7px 10px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .12s;max-width:250px;white-space:nowrap}
+.chart-tip.show{opacity:1}
+.toast{position:fixed;left:50%;bottom:34px;transform:translate(-50%,14px);background:#111827;color:#fff;font-size:12.5px;padding:9px 16px;border-radius:9px;opacity:0;pointer-events:none;transition:.2s;z-index:120}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+.mini-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.mini-legend span i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+
+@media (max-width:1280px){
+  .g6{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:980px){
+  .g2,.g3,.g4,.g23,.g32{grid-template-columns:1fr}
+  .g6{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .filters{position:static}
+  .tabs{position:static}
+}
+
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="logo">WD</div>
+  <div class="headline">
+    <h1>集团市场部运营数据看板</h1>
+    <p class="sub"><span class="demo">演示数据</span> 数据截至 <b id="dataCut">—</b> · 指标口径版本 v1.0 · 覆盖四品牌全部门店</p>
+  </div>
+  <div class="top-actions">
+    <label class="role-wrap">角色
+      <select id="roleSel"></select>
+    </label>
+    <button class="btn ghost" id="btnGuide"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><path d="M6.6 6.1 10.2 8l-3.6 1.9V6.1Z" fill="currentColor" stroke="none"/></svg>演示导览</button>
+    <button class="btn ghost" id="btnDict"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.2 3.4h3.6c.9 0 1.4.5 1.4 1.4v7.4c0-.8-.6-1.3-1.4-1.3H3.2V3.4Z"/><path d="M12.8 3.4H9.2c-.9 0-1.4.5-1.4 1.4v7.4c0-.8.6-1.3 1.4-1.3h3.6V3.4Z"/></svg>口径说明</button>
+    <button class="btn ghost" id="btnExport"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v7.2"/><path d="M5.2 6.8 8 9.6l2.8-2.8"/><path d="M3 11.6v1.2c0 .6.5 1.1 1.1 1.1h7.8c.6 0 1.1-.5 1.1-1.1v-1.2"/></svg>导出</button>
+    <button class="btn primary" id="btnAi"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.6l1.5 3.9 3.9 1.5-3.9 1.5L8 12.4 6.5 8.5 2.6 7l3.9-1.5L8 1.6Z"/><path d="M12.6 10.6l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z" opacity=".75"/></svg>AI 问数</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="home" class="active">首页经营总览</button>
+  <button data-tab="sales">经营与折扣</button>
+  <button data-tab="items">菜品与套餐</button>
+  <button data-tab="member">会员</button>
+  <button data-tab="delivery">外卖与毛利</button>
+  <button data-tab="market">营销与口碑</button>
+</nav>
+
+<section class="filters">
+  <div class="fgroup">
+    <label>期间</label>
+    <select id="periodSel">
+      <option value="month">本月</option>
+      <option value="lastMonth">上月</option>
+      <option value="year">本年</option>
+      <option value="last30">近 30 天</option>
+      <option value="week">本周</option>
+      <option value="custom">自定义区间</option>
+    </select>
+  </div>
+  <div class="fgroup range" id="rangeWrap">
+    <input type="date" id="dStart"><span class="tilde">至</span><input type="date" id="dEnd">
+  </div>
+  <div class="fgroup">
+    <label>品牌</label>
+    <select id="brandSel"></select>
+  </div>
+  <div class="fgroup">
+    <label>区域</label>
+    <select id="regionSel"></select>
+  </div>
+  <div class="fgroup">
+    <label>门店</label>
+    <select id="storeSel"></select>
+  </div>
+  <div class="fgroup platform-only" id="platformWrap">
+    <label>平台</label>
+    <select id="platformSel"></select>
+  </div>
+  <button class="btn ghost" id="btnReset">重置筛选</button>
+</section>
+
+<main>
+  <div class="crumb-bar">
+    <div class="crumbs" id="crumbs"></div>
+    <div class="scope-chip" id="scopeChip"></div>
+  </div>
+  <div id="view"></div>
+  <footer class="foot">
+    演示说明：本页数据由固定随机种子生成，用于验证界面、口径与下钻逻辑，不代表真实经营数据。成本与外卖费用口径标注“待财务确认”。
+  </footer>
+</main>
+
+<div class="mask" id="mask"></div>
+
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <header class="panel-head">
+    <h3 id="drawerTitle">明细</h3>
+    <div class="panel-acts">
+      <button class="btn ghost small" id="drawerExport">导出 CSV</button>
+      <button class="btn ghost small" id="drawerClose">关闭</button>
+    </div>
+  </header>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<aside class="ai-panel" id="aiPanel" aria-hidden="true">
+  <header class="panel-head">
+    <h3>AI 问数</h3>
+    <div class="panel-acts">
+      <button class="btn ghost small" id="aiReport">生成月报</button>
+      <button class="btn ghost small" id="aiClose">关闭</button>
+    </div>
+  </header>
+  <div class="ai-body">
+    <div class="ai-presets" id="aiPresets"></div>
+    <div class="ai-log" id="aiLog">
+      <div class="ai-hint">
+        仅支持口径白名单内的指标（实收、客流、人均、折扣率、新增会员、外卖占比、预算完成率、毛利率、扣费后贡献率等）。
+        回答中的数字均来自当前筛选范围内的汇总结果，并附带口径与明细追溯。
+      </div>
+    </div>
+    <div class="ai-input">
+      <input id="aiInput" placeholder="例如：上月哪些店实收下滑，客流和人均各变了多少？">
+      <button class="btn primary" id="aiSend">提问</button>
+    </div>
+  </div>
+</aside>
+
+<div class="modal" id="dictModal" aria-hidden="true">
+  <div class="modal-box">
+    <header class="panel-head">
+      <h3>指标口径说明</h3>
+      <button class="btn ghost small" id="dictClose">关闭</button>
+    </header>
+    <div class="modal-body" id="dictBody"></div>
+  </div>
+</div>
+
+<div class="modal" id="guideModal" aria-hidden="true">
+  <div class="modal-box">
+    <header class="panel-head">
+      <h3>演示导览 · 建议按顺序测试</h3>
+      <button class="btn ghost small" id="guideClose">关闭</button>
+    </header>
+    <div class="modal-body" id="guideBody"></div>
+  </div>
+</div>
+
+<div class="chart-tip" id="chartTip"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* WD 集团市场部运营数据看板 — 演示数据引擎
+ * 说明：全部数据由固定种子确定性生成，仅用于界面与口径验证，不代表真实经营数据。
+ */
+var WD = (function () {
+  'use strict';
+
+  var DATA_CUT = '2026-12-21';
+  var SNAPSHOT_YM = '2026-11';
+
+  var UPDATES = [
+    { domain: '营业数据', time: '2026-12-21 06:40', note: 'T+1 入仓，来源：运营后台营业数据表' },
+    { domain: '会员数据', time: '2026-12-21 07:05', note: 'T+1，按注册门店归属，会员 ID 去重' },
+    { domain: '外卖结算', time: '2026-12-20 23:10', note: '按平台结算周期回传，饿了么 T+2' },
+    { domain: '点评快照', time: '2026-11-30 21:00', note: '月度快照，差评阈值 1–3.5 星' },
+    { domain: '公众号', time: '2026-11-30 21:00', note: '月度快照，品牌维度' }
+  ];
+
+  var BRANDS = [
+    { id: 'LATINA',   name: '拉蒂娜',  en: 'Latina',    color: '#C2410C', avgTicket: 188, baseGuests: 118, discRate: 0.160, deliveryShare: 0.17, foodRate: 0.34, reviewBase: 4.62, memberPer: 45 },
+    { id: 'ATORRE',   name: '乐意坊',  en: 'Alla Torre', color: '#0F766E', avgTicket: 148, baseGuests: 104, discRate: 0.135, deliveryShare: 0.22, foodRate: 0.32, reviewBase: 4.50, memberPer: 36 },
+    { id: 'CORTE',    name: '烤庭',    en: 'CORTE',     color: '#B45309', avgTicket: 96,  baseGuests: 176, discRate: 0.185, deliveryShare: 0.27, foodRate: 0.36, reviewBase: 4.42, memberPer: 58 },
+    { id: 'PARRILLA', name: 'PARRILLA', en: 'PARRILLA',  color: '#7C3AED', avgTicket: 132, baseGuests: 92,  discRate: 0.120, deliveryShare: 0.14, foodRate: 0.38, reviewBase: 4.55, memberPer: 50 }
+  ];
+  var BRAND_MAP = {};
+  BRANDS.forEach(function (b) { BRAND_MAP[b.id] = b; });
+
+  var REGIONS = ['华东', '华北', '华南', '西南'];
+
+  var PLATFORMS = [
+    { id: 'MT',   name: '美团外卖',   comm: 0.180, ship: 2.60, discRate: 0.140 },
+    { id: 'ELM',  name: '饿了么',     comm: 0.190, ship: 2.45, discRate: 0.130 },
+    { id: 'MINI', name: '自营小程序', comm: 0.006, ship: 3.20, discRate: 0.050 }
+  ];
+  var PMAP = {};
+  PLATFORMS.forEach(function (p) { PMAP[p.id] = p; });
+
+  /* 门店名录（示例）：数量与编码规则在真实项目中待确认 */
+  var STORES = [
+    { id: 'S0101', name: '拉蒂娜·国贸店',        brand: 'LATINA',   region: '华北', city: '北京', open: '2021-09-18', scale: 1.15, delivery: ['MT', 'ELM'], costCoverage: 0.99 },
+    { id: 'S0102', name: '拉蒂娜·朝阳大悦城店',  brand: 'LATINA',   region: '华北', city: '北京', open: '2022-03-12', scale: 1.02, delivery: ['MT', 'ELM'], costCoverage: 0.98 },
+    { id: 'S0103', name: '拉蒂娜·静安店',        brand: 'LATINA',   region: '华东', city: '上海', open: '2020-11-08', scale: 1.22, delivery: ['MT', 'ELM'], costCoverage: 1.00 },
+    { id: 'S0104', name: '拉蒂娜·前滩店',        brand: 'LATINA',   region: '华东', city: '上海', open: '2023-06-01', scale: 1.06, delivery: ['MT'],        costCoverage: 0.97 },
+    { id: 'S0105', name: '拉蒂娜·南山店',        brand: 'LATINA',   region: '华南', city: '深圳', open: '2022-08-20', scale: 0.96, delivery: ['MT', 'ELM'], costCoverage: 0.98 },
+    { id: 'S0106', name: '拉蒂娜·天河店',        brand: 'LATINA',   region: '华南', city: '广州', open: '2021-12-10', scale: 1.00, delivery: ['MT'],        costCoverage: 0.96 },
+    { id: 'S0107', name: '拉蒂娜·太古里店',      brand: 'LATINA',   region: '西南', city: '成都', open: '2023-10-15', scale: 1.10, delivery: ['MT', 'ELM'], costCoverage: 0.99 },
+    { id: 'S0108', name: '拉蒂娜·解放碑店',      brand: 'LATINA',   region: '西南', city: '重庆', open: '2026-04-20', scale: 0.90, delivery: ['MT'],        costCoverage: 0.95 },
+
+    { id: 'S0201', name: '乐意坊·西单店',        brand: 'ATORRE',   region: '华北', city: '北京', open: '2021-04-02', scale: 1.00, delivery: ['MT', 'ELM'], costCoverage: 0.98 },
+    { id: 'S0202', name: '乐意坊·望京店',        brand: 'ATORRE',   region: '华北', city: '北京', open: '2022-07-19', close: '2026-11-30', scale: 0.92, delivery: ['MT', 'ELM'], costCoverage: 0.97 },
+    { id: 'S0203', name: '乐意坊·徐汇店',        brand: 'ATORRE',   region: '华东', city: '上海', open: '2020-06-30', scale: 1.07, delivery: ['MT', 'ELM'], costCoverage: 0.99, missing: ['2026-12-18'] },
+    { id: 'S0204', name: '乐意坊·虹桥店',        brand: 'ATORRE',   region: '华东', city: '上海', open: '2023-02-14', scale: 0.98, delivery: ['MT', 'ELM'], costCoverage: 0.97, settleMissing: ['ELM'] },
+    { id: 'S0205', name: '乐意坊·福田店',        brand: 'ATORRE',   region: '华南', city: '深圳', open: '2022-05-05', scale: 1.04, delivery: ['MT', 'ELM'], costCoverage: 0.98 },
+    { id: 'S0206', name: '乐意坊·珠江新城店',    brand: 'ATORRE',   region: '华南', city: '广州', open: '2021-10-22', scale: 0.90, delivery: [],          costCoverage: 0 },
+    { id: 'S0207', name: '乐意坊·春熙路店',      brand: 'ATORRE',   region: '西南', city: '成都', open: '2024-03-08', scale: 1.02, delivery: ['MT', 'ELM'], costCoverage: 0.96 },
+
+    { id: 'S0301', name: '烤庭·三里屯店',        brand: 'CORTE',    region: '华北', city: '北京', open: '2021-07-07', scale: 1.12, delivery: ['MT', 'ELM', 'MINI'], costCoverage: 0.99 },
+    { id: 'S0302', name: '烤庭·五道口店',        brand: 'CORTE',    region: '华北', city: '北京', open: '2024-09-01', scale: 0.95, delivery: ['MT', 'ELM'], costCoverage: 0.98 },
+    { id: 'S0303', name: '烤庭·人民广场店',      brand: 'CORTE',    region: '华东', city: '上海', open: '2021-11-11', scale: 1.06, delivery: ['MT', 'ELM', 'MINI'], costCoverage: 0.99 },
+    { id: 'S0304', name: '烤庭·陆家嘴店',        brand: 'CORTE',    region: '华东', city: '上海', open: '2022-09-09', scale: 1.00, delivery: ['MT', 'ELM'], costCoverage: 0.98, splitMismatch: ['2026-12-15'] },
+    { id: 'S0305', name: '烤庭·华强北店',        brand: 'CORTE',    region: '华南', city: '深圳', open: '2023-04-18', scale: 0.88, delivery: ['MT'],        costCoverage: 0.62, deliveryScale: 0.85 },
+    { id: 'S0306', name: '烤庭·锦里店',          brand: 'CORTE',    region: '西南', city: '成都', open: '2025-05-06', scale: 1.00, delivery: ['MT', 'ELM'], costCoverage: 0.97 },
+
+    { id: 'S0401', name: 'PARRILLA·蓝色港湾店',  brand: 'PARRILLA', region: '华北', city: '北京', open: '2022-12-01', scale: 1.00, delivery: ['MT', 'ELM'], costCoverage: 0.98 },
+    { id: 'S0402', name: 'PARRILLA·新天地店',    brand: 'PARRILLA', region: '华东', city: '上海', open: '2021-03-15', scale: 1.09, delivery: ['MT', 'ELM'], costCoverage: 0.99 },
+    { id: 'S0403', name: 'PARRILLA·海岸城店',    brand: 'PARRILLA', region: '华南', city: '深圳', open: '2023-07-21', scale: 0.94, delivery: ['MT'],        costCoverage: 0.97 },
+    { id: 'S0404', name: 'PARRILLA·宽窄巷子店',  brand: 'PARRILLA', region: '西南', city: '成都', open: '2022-06-06', scale: 0.88, delivery: ['MT'],        costCoverage: 0.90, deliveryScale: 1.1 },
+    { id: 'S0405', name: 'PARRILLA·观音桥店',    brand: 'PARRILLA', region: '西南', city: '重庆', open: '2026-09-10', scale: 0.85, delivery: ['MT'],        costCoverage: 0.45, deliverySince: { MT: '2026-12-05' } }
+  ];
+  var STORE_MAP = {};
+  STORES.forEach(function (s) { STORE_MAP[s.id] = s; });
+
+  /* 活动档期（市场部台账，演示数据） */
+  var ACTIVITIES = [
+    { id: 'A2026111501', name: '黑松露季', brand: 'LATINA', start: '2026-11-15', end: '2026-12-15', channel: '全渠道', platform: '', bear: '商家承担 70%', uplift: 0.11 },
+    { id: 'A2026110102', name: '工作日午市第二份半价', brand: 'CORTE', start: '2026-11-01', end: '2026-11-30', channel: '到店', platform: '', bear: '商家承担 100%', uplift: 0.08 },
+    { id: 'A2026120103', name: '美团满 100 减 25', brand: 'ATORRE', start: '2026-12-01', end: '2026-12-20', channel: '外卖', platform: 'MT', bear: '平台承担 60%', uplift: 0.14 },
+    { id: 'A2026121004', name: '双旦套餐预售', brand: 'PARRILLA', start: '2026-12-10', end: '2026-12-31', channel: '全渠道', platform: '', bear: '商家与平台各半', uplift: 0.09 }
+  ];
+
+  /* 日期工具 */
+  function s2d(s) { return new Date(s + 'T00:00:00'); }
+  function d2s(d) {
+    var y = d.getFullYear(), m = ('0' + (d.getMonth() + 1)).slice(-2), dd = ('0' + d.getDate()).slice(-2);
+    return y + '-' + m + '-' + dd;
+  }
+  function addDays(s, n) { var d = s2d(s); d.setDate(d.getDate() + n); return d2s(d); }
+  function listDates(a, b) {
+    var out = [], d = s2d(a), e = s2d(b);
+    while (d <= e) { out.push(d2s(d)); d.setDate(d.getDate() + 1); }
+    return out;
+  }
+  function dayDiff(a, b) { return Math.round((s2d(b) - s2d(a)) / 86400000); }
+  function prevYear(s) { return (parseInt(s.slice(0, 4), 10) - 1) + s.slice(4); }
+  function daysInMonth(ym) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7); return new Date(y, m, 0).getDate(); }
+  function monthsBetween(a, b) {
+    var out = [], y = +a.slice(0, 4), m = +a.slice(5, 7);
+    var ey = +b.slice(0, 4), em = +b.slice(5, 7);
+    while (y < ey || (y === ey && m <= em)) { out.push(y + '-' + ('0' + m).slice(-2)); m++; if (m > 12) { m = 1; y++; } }
+    return out;
+  }
+  function lastMonths(endYm, n) {
+    var out = [], y = +endYm.slice(0, 4), m = +endYm.slice(5, 7);
+    for (var i = 0; i < n; i++) { out.unshift(y + '-' + ('0' + m).slice(-2)); m--; if (m === 0) { m = 12; y--; } }
+    return out;
+  }
+
+  /* 确定性伪随机 */
+  function hash(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function R(key) {
+    var x = hash(key);
+    x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0;
+    return x / 4294967296;
+  }
+  function N(key, amp) { return (R(key) * 2 - 1) * amp; }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+  var SEASON = { 1: 1.04, 2: 0.90, 3: 0.97, 4: 1.00, 5: 1.06, 6: 1.01, 7: 1.00, 8: 1.04, 9: 0.97, 10: 1.09, 11: 1.02, 12: 1.13 };
+  var WEEKDAY = [1.12, 0.86, 0.84, 0.87, 0.94, 1.16, 1.22]; /* 周日..周六 */
+
+  var DISC_MIX = [
+    { key: '会员折扣', w: 0.38 },
+    { key: '优惠券', w: 0.25 },
+    { key: '外卖活动', w: 0.12 },
+    { key: '平台补贴', w: 0.12 },
+    { key: '政府补贴', w: 0.03 },
+    { key: '其他', w: 0.10 }
+  ];
+
+  function activityOf(store, ds) {
+    for (var i = 0; i < ACTIVITIES.length; i++) {
+      var a = ACTIVITIES[i];
+      if (a.brand === store.brand && ds >= a.start && ds <= a.end) return a;
+    }
+    return null;
+  }
+
+  var CACHE = new Map();
+  var GROWTH = {};
+
+  /* 门店级同比系数：让同比出现有升有降（演示用） */
+  function storeGrowth(id) {
+    if (GROWTH[id] == null) GROWTH[id] = 0.05 + (R('gr-' + id) - 0.42) * 0.28;
+    return GROWTH[id];
+  }
+
+  /* 单店单日事实 */
+  function dayData(storeId, ds) {
+    var key = storeId + '|' + ds;
+    var hit = CACHE.get(key);
+    if (hit) return hit;
+
+    var st = STORE_MAP[storeId];
+    var brand = BRAND_MAP[st.brand];
+    var d = s2d(ds);
+    var m = d.getMonth() + 1, dow = d.getDay();
+    var status = 'ok';
+
+    if (ds < st.open) status = 'before_open';
+    else if (st.close && ds > st.close) status = 'closed';
+    else if (st.missing && st.missing.indexOf(ds) >= 0) status = 'missing';
+
+    if (status !== 'ok') {
+      var empty = { st: st.id, ds: ds, status: status };
+      CACHE.set(key, empty);
+      return empty;
+    }
+
+    var act = activityOf(st, ds);
+    var season = SEASON[m] || 1, wk = WEEKDAY[dow];
+    var trend = ds >= '2026-01-01' ? (1 + storeGrowth(st.id)) : 1.0;
+    var g = brand.baseGuests * st.scale * season * wk * trend * (act ? 1 + act.uplift : 1) * (1 + N(key + '-g', 0.12));
+    var guests = Math.max(6, Math.round(g));
+    var party = 2.4 + R(key + '-p') * 0.7;
+    var orders = Math.max(3, Math.round(guests / party));
+    var ticket = brand.avgTicket * (1 + N(key + '-t', 0.08)) * (1 + (st.scale - 1) * 0.2);
+    var rev = Math.round(guests * ticket);
+    var dr = clamp(brand.discRate * (1 + N(key + '-d', 0.16)) + (act ? 0.02 : 0), 0.03, 0.42);
+    var disc = Math.round(rev * dr);
+    var net = rev - disc;
+
+    var discMix = {};
+    DISC_MIX.forEach(function (x, i) {
+      var w = x.w * (1 + N(key + '-dm' + i, 0.35));
+      discMix[x.key] = Math.round(disc * w);
+    });
+
+    /* 外卖单 */
+    var del = null;
+    if (st.delivery.length) {
+      var share = clamp(brand.deliveryShare * (st.deliveryScale || 1) * (1 + N(key + '-s', 0.18)) * (wk > 1 ? 1.12 : 1) * (act ? 1 + act.uplift * 0.6 : 1), 0, 0.55);
+      var total = Math.round(net * share);
+      var ws = st.delivery.map(function (pid) {
+        if (st.deliverySince && st.deliverySince[pid] && ds < st.deliverySince[pid]) return 0;
+        return 1 + R(key + '-w-' + pid) * 0.6;
+      });
+      var sumW = ws.reduce(function (a, b) { return a + b; }, 0);
+      if (sumW > 0) {
+        var plats = [];
+        st.delivery.forEach(function (pid, i) {
+          if (!ws[i]) return;
+          var p = PMAP[pid];
+          var revP = Math.round(total * ws[i] / sumW);
+          if (revP <= 0) return;
+          var ordersP = Math.max(1, Math.round(revP / (brand.avgTicket * 0.66)));
+          var mDisc = Math.round(revP * p.discRate * (1 + N(key + '-md-' + pid, 0.2)));
+          var subsidy = Math.round(revP * (0.02 + R(key + '-sp-' + pid) * 0.03));
+          var refund = Math.round(revP * (0.005 + R(key + '-rf-' + pid) * 0.01));
+          var netSales = revP - mDisc - refund + Math.round(subsidy * 0.4);
+          var cov = st.costCoverage;
+          var covOrders = Math.round(ordersP * cov);
+          var netCov = Math.round(netSales * cov);
+          var food = Math.round(netCov * brand.foodRate * (1 + N(key + '-f-' + pid, 0.06)));
+          var pack = Math.round(covOrders * (1.2 + R(key + '-pk-' + pid) * 0.8));
+          var gross = netCov - food - pack;
+          var settleMissing = !!(st.settleMissing && st.settleMissing.indexOf(pid) >= 0);
+          var comm = settleMissing ? null : Math.round(revP * p.comm);
+          var ship = settleMissing ? null : Math.round(ordersP * p.ship);
+          var contrib = settleMissing ? null : (gross - comm - ship);
+          plats.push({
+            pid: pid, rev: revP, orders: ordersP, covOrders: covOrders,
+            mDisc: mDisc, subsidy: subsidy, refund: refund, netSales: netSales,
+            netCov: netCov, food: food, pack: pack, gross: gross,
+            comm: comm, ship: ship, contrib: contrib, settleMissing: settleMissing
+          });
+        });
+        if (plats.length) del = { plats: plats };
+      }
+    }
+
+    var mNew = Math.max(0, Math.round(guests / brand.memberPer * (1 + N(key + '-mn', 0.55))));
+    var txnCount = Math.round(guests * 0.28);
+    var txnAmount = Math.round(net * 0.30);
+
+    var obj = {
+      st: st.id, ds: ds, status: 'ok', rev: rev, disc: disc, net: net,
+      guests: guests, orders: orders, discMix: discMix, del: del,
+      mNew: mNew, txnCount: txnCount, txnAmount: txnAmount,
+      actId: act ? act.id : null
+    };
+    CACHE.set(key, obj);
+    return obj;
+  }
+
+  /* 预算：门店 × 月 */
+  function budgetMonth(st, ym) {
+    var b = BRAND_MAP[st.brand];
+    var m = +ym.slice(5, 7);
+    var season = SEASON[m] || 1;
+    var base = b.baseGuests * st.scale * 30 * b.avgTicket * season * (1 - b.discRate) * 1.10 * (1 + N('bud-' + st.id + ym, 0.03));
+    return Math.round(base);
+  }
+  function budgetDay(st, ds) {
+    var ym = ds.slice(0, 7);
+    return budgetMonth(st, ym) / daysInMonth(ym);
+  }
+
+  /* 商品目录 */
+  var ITEMS = [];
+  function addItem(o) { ITEMS.push(o); }
+
+  [['传统', 128, 26], ['经典', 168, 20], ['豪华', 228, 12], ['甄选', 328, 6]].forEach(function (t) {
+    ['午市', '晚市'].forEach(function (meal) {
+      ['成人', '儿童'].forEach(function (aud) {
+        var price = Math.round(t[1] * (meal === '晚市' ? 1.08 : 1) * (aud === '儿童' ? 0.55 : 1));
+        addItem({ id: 'L-' + t[0] + '-' + meal + '-' + aud, name: t[0] + '套餐·' + meal + '·' + aud, brand: 'LATINA', cat: '套餐', sub: t[0], meal: meal, aud: aud, price: price, weight: t[2] * (aud === '儿童' ? 0.5 : 1) * (meal === '午市' ? 1.15 : 0.85) });
+      });
+    });
+  });
+  [['前菜', '帕尔玛火腿拼盘', 68, 16], ['前菜', '香煎带子', 78, 12], ['意面', '黑松露宽面', 98, 15], ['意面', '海鲜意面', 88, 13],
+   ['主菜', '战斧牛排', 298, 7], ['主菜', '香草烤鸡', 158, 10], ['酒水', '招牌红酒（杯）', 58, 14], ['酒水', '气泡水', 28, 11]].forEach(function (x, i) {
+    addItem({ id: 'L-S' + (i + 1), name: x[1], brand: 'LATINA', cat: x[0], sub: x[0], price: x[2], weight: x[3] });
+  });
+
+  [['前菜', '凯撒沙拉', 48, 14], ['前菜', '冷切拼盘', 68, 10], ['意面', '奶油培根面', 68, 16], ['意面', '番茄海鲜面', 78, 12],
+   ['披萨', '玛格丽特披萨', 78, 15], ['披萨', '帕尔玛火腿披萨', 98, 9], ['甜品', '提拉米苏', 42, 13], ['甜品', '意式奶冻', 36, 8],
+   ['饮品', '意式浓缩', 26, 12], ['饮品', '气泡水', 28, 11], ['套餐', '双人分享套餐', 268, 7], ['套餐', '家庭套餐', 398, 4]].forEach(function (x, i) {
+    addItem({ id: 'A-' + (i + 1), name: x[1], brand: 'ATORRE', cat: x[0], sub: x[0], price: x[2], weight: x[3] });
+  });
+
+  [['烤串', '招牌羊肉串', 12, 26], ['烤串', '烤鸡翅', 16, 20], ['烤串', '烤蔬菜拼盘', 28, 12], ['烤串', '烤牛肉粒', 38, 10],
+   ['主食', '烤饼', 12, 18], ['主食', '铁板炒饭', 32, 14], ['小食', '毛豆', 18, 12], ['小食', '凉拌黄瓜', 16, 10],
+   ['饮品', '酸梅汤', 16, 16], ['饮品', '啤酒', 18, 15], ['套餐', '双人烤串套餐', 168, 9], ['套餐', '四人聚餐套餐', 328, 6]].forEach(function (x, i) {
+    addItem({ id: 'C-' + (i + 1), name: x[1], brand: 'CORTE', cat: x[0], sub: x[0], price: x[2], weight: x[3] });
+  });
+
+  [['拼盘', 'PARRILLA 混合烤肉', 268, 14], ['拼盘', '西冷牛排', 228, 11], ['拼盘', '烤鸡拼盘', 168, 9],
+   ['配菜', '烤时蔬', 38, 12], ['配菜', '薯角', 32, 10], ['配菜', '南美沙拉', 42, 8],
+   ['酒水', '马尔贝克红葡萄酒', 128, 7], ['酒水', '精酿啤酒', 48, 12],
+   ['套餐', '双人烤肉套餐', 398, 8], ['套餐', '四人派对套餐', 688, 5]].forEach(function (x, i) {
+    addItem({ id: 'P-' + (i + 1), name: x[1], brand: 'PARRILLA', cat: x[0], sub: x[0], price: x[2], weight: x[3] });
+  });
+
+  function itemsByBrand(brandId) { return ITEMS.filter(function (i) { return i.brand === brandId; }); }
+
+  /* 商品月度销售：按门店实收拆分，含调价影响 */
+  function itemSales(items, brandNet, ym, start, end) {
+    var out = [];
+    var eff = (end >= '2026-11-01');
+    var totalW = 0;
+    items.forEach(function (it) {
+      var w = it.weight;
+      if (it.brand === 'LATINA' && it.sub === '豪华' && eff) w = w * 1.16;
+      totalW += w;
+    });
+    items.forEach(function (it) {
+      var w = it.weight;
+      var price = it.price;
+      if (it.brand === 'LATINA' && it.sub === '豪华' && eff) { w = w * 1.16; price = Math.round(price * 0.92); }
+      var amount = totalW > 0 ? brandNet * (it.cat === '套餐' ? 0.55 : 0.45) * (w / totalW) : 0;
+      var qty = price > 0 ? amount / price : 0;
+      var yoy = (R('iy-' + it.id + ym) - 0.42) * 0.55;
+      out.push({
+        id: it.id, name: it.name, brand: it.brand, cat: it.cat, sub: it.sub, meal: it.meal || '', aud: it.aud || '',
+        price: price, qty: qty, amount: amount, yoy: yoy
+      });
+    });
+    return out;
+  }
+
+  /* 会员月度 */
+  function memberMonth(st, ym, start, end) {
+    var dim = daysInMonth(ym);
+    var newM = 0, active = 0, repeat = 0, txn = 0, stored = 0, refund = 0;
+    var b = BRAND_MAP[st.brand];
+    for (var i = 1; i <= dim; i++) {
+      var ds = ym + '-' + ('0' + i).slice(-2);
+      if (start && ds < start) continue;
+      if (end && ds > end) continue;
+      if (ds > DATA_CUT) continue;
+      var d = dayData(st.id, ds);
+      if (d.status !== 'ok') continue;
+      newM += d.mNew;
+      txn += d.txnAmount;
+      active += Math.round(d.guests * 0.22);
+      repeat += Math.round(d.guests * 0.09);
+    }
+    stored = Math.round(txn * (0.34 + R('st-' + st.id + ym) * 0.12));
+    refund = Math.round(stored * (0.02 + R('sr-' + st.id + ym) * 0.02));
+    return { store: st.id, ym: ym, newMembers: newM, active: active, repeat: repeat, txnAmount: txn, stored: stored, storedRefund: refund, total: 0 };
+  }
+
+  function memberLevelMix(brandId, ym) {
+    var r = R('lv-' + brandId + ym);
+    if (brandId === 'LATINA') return { '黑金': 0.10 + r * 0.03, '金卡': 0.24, '银卡': 0.31, '普通': 0.35 - r * 0.03 };
+    if (brandId === 'ATORRE') return { '黑金': 0.07, '金卡': 0.21 + r * 0.02, '银卡': 0.33, '普通': 0.39 - r * 0.02 };
+    if (brandId === 'CORTE') return { '黑金': 0.05, '金卡': 0.18, '银卡': 0.34 + r * 0.02, '普通': 0.43 - r * 0.02 };
+    return { '黑金': 0.06, '金卡': 0.19, '银卡': 0.32, '普通': 0.43 };
+  }
+
+  /* 重点账户（演示：脱敏 ID） */
+  var KEY_ACCOUNTS = [
+    { mid: 'M****2187', brand: 'LATINA', store: 'S0103', baseAmt: 46800, baseVisit: 9 },
+    { mid: 'M****3902', brand: 'LATINA', store: 'S0101', baseAmt: 38600, baseVisit: 8 },
+    { mid: 'M****7741', brand: 'LATINA', store: 'S0107', baseAmt: 31200, baseVisit: 7 },
+    { mid: 'M****1256', brand: 'ATORRE', store: 'S0203', baseAmt: 27400, baseVisit: 8 },
+    { mid: 'M****8830', brand: 'ATORRE', store: 'S0205', baseAmt: 22800, baseVisit: 7 },
+    { mid: 'M****4419', brand: 'CORTE', store: 'S0301', baseAmt: 19600, baseVisit: 11 },
+    { mid: 'M****6673', brand: 'CORTE', store: 'S0303', baseAmt: 17300, baseVisit: 10 },
+    { mid: 'M****2084', brand: 'CORTE', store: 'S0306', baseAmt: 12400, baseVisit: 6 },
+    { mid: 'M****5391', brand: 'PARRILLA', store: 'S0402', baseAmt: 21600, baseVisit: 6 },
+    { mid: 'M****9062', brand: 'PARRILLA', store: 'S0401', baseAmt: 15900, baseVisit: 5 }
+  ];
+
+  function keyAccountMonth(acc, ym) {
+    var f = 1 + N('ka-' + acc.mid + ym, 0.18);
+    var amt = Math.round(acc.baseAmt * f);
+    return { mid: acc.mid, brand: acc.brand, store: acc.store, ym: ym, visits: Math.max(1, Math.round(acc.baseVisit * (1 + N('kav-' + acc.mid + ym, 0.2)))), amount: amt, sets: Math.max(1, Math.round(amt / 2200)) };
+  }
+
+  /* 点评月度快照 */
+  function reviewMonth(st, ym) {
+    var b = BRAND_MAP[st.brand];
+    var key = 'rv-' + st.id + ym;
+    var rating = clamp(b.reviewBase + N(key + '-r', 0.09) - (st.id === 'S0203' && ym === '2026-11' ? 0.12 : 0), 3.85, 4.85);
+    var reviews = Math.round(60 + R(key + '-n') * 110);
+    var badRate = clamp(0.07 + R(key + '-b') * 0.09 + (st.id === 'S0203' && ym === '2026-11' ? 0.05 : 0), 0.03, 0.24);
+    var bad = Math.round(reviews * badRate);
+    var t = R(key + '-t');
+    var themes = {
+      '服务': Math.round(bad * (0.24 + t * 0.08)),
+      '环境卫生': Math.round(bad * (0.20 + t * 0.05)),
+      '菜品口味': Math.round(bad * (0.19 + (1 - t) * 0.06)),
+      '等位时长': Math.round(bad * (0.15 + t * 0.04)),
+      '价格': Math.round(bad * (0.12 + (1 - t) * 0.03))
+    };
+    var sum = 0; for (var k in themes) sum += themes[k];
+    themes['其他'] = Math.max(0, bad - sum);
+    return {
+      store: st.id, ym: ym, rating: rating, reviews: reviews, bad: bad, badRate: badRate,
+      dims: {
+        '服务': clamp(rating + N(key + '-ds', 0.12), 3.6, 4.95),
+        '环境': clamp(rating + N(key + '-de', 0.12), 3.6, 4.95),
+        '口味': clamp(rating + N(key + '-dt', 0.12), 3.6, 4.95)
+      },
+      themes: themes,
+      collect: Math.round(1200 + R('cl-' + st.id) * 5200 + dayDiff('2026-01-01', DATA_CUT) * 1.1),
+      checkin: Math.round(300 + R('ck-' + st.id) * 1800 + dayDiff('2026-01-01', DATA_CUT) * 0.35)
+    };
+  }
+
+  /* 公众号月度（品牌维度） */
+  function wechatMonth(brandId, ym) {
+    var base = { LATINA: 760, ATORRE: 620, CORTE: 540, PARRILLA: 380 }[brandId] || 500;
+    var nf = Math.round(base * (1 + N('wf-' + brandId + ym, 0.28)));
+    var unf = Math.round(nf * (0.52 + R('wu-' + brandId + ym) * 0.22));
+    return { brand: brandId, ym: ym, newFollow: Math.max(0, nf), unfollow: Math.max(0, unf), net: nf - unf, total: Math.round(base * 18 + R('wt-' + brandId) * 4000) };
+  }
+
+  /* 异常与状态清单 */
+  function anomalies(start, end) {
+    var out = [];
+    function inRange(d) { return d >= start && d <= end; }
+    if (inRange('2026-12-18') && STORE_MAP['S0203']) out.push({ date: '2026-12-18', store: 'S0203', type: '缺失', level: 'err', detail: '营业数据源未回传当日数据（已阻断当日发布）' });
+    if (inRange('2026-12-15') && STORE_MAP['S0304']) out.push({ date: '2026-12-15', store: 'S0304', type: '拆分不一致', level: 'mismatch', detail: '优惠分类明细合计与优惠金额差 2.1%，两侧数值均保留' });
+    if (end >= '2026-12-01') out.push({ date: '2026-12-01 起', store: 'S0202', type: '闭店', level: 'closed', detail: '2026-11-30 闭店，本期无营业数据，同比已排除' });
+    out.push({ date: '本期', store: 'S0305', type: '待补', level: 'warn', detail: '食材成本覆盖率 62%，毛利率仅覆盖部分订单' });
+    out.push({ date: '本期', store: 'S0204', type: '待补', level: 'warn', detail: '饿了么结算明细未回传，佣金与配送费缺失，扣费后贡献率为待补' });
+    return out;
+  }
+
+  return {
+    DATA_CUT: DATA_CUT,
+    SNAPSHOT_YM: SNAPSHOT_YM,
+    UPDATES: UPDATES,
+    BRANDS: BRANDS, BRAND_MAP: BRAND_MAP, REGIONS: REGIONS,
+    PLATFORMS: PLATFORMS, PMAP: PMAP,
+    STORES: STORES, STORE_MAP: STORE_MAP,
+    ACTIVITIES: ACTIVITIES, ITEMS: ITEMS,
+    KEY_ACCOUNTS: KEY_ACCOUNTS,
+    dayData: dayData,
+    storeGrowth: storeGrowth,
+    budgetMonth: budgetMonth, budgetDay: budgetDay,
+    itemsByBrand: itemsByBrand, itemSales: itemSales,
+    memberMonth: memberMonth, memberLevelMix: memberLevelMix,
+    keyAccountMonth: keyAccountMonth,
+    reviewMonth: reviewMonth, wechatMonth: wechatMonth,
+    anomalies: anomalies,
+    s2d: s2d, d2s: d2s, addDays: addDays, listDates: listDates, dayDiff: dayDiff,
+    prevYear: prevYear, daysInMonth: daysInMonth, monthsBetween: monthsBetween, lastMonths: lastMonths,
+    R: R, N: N, clamp: clamp
+  };
+})();
+
+</script>
+<script>
+/* 指标聚合层：所有比率均由汇总分子/分母重算，不做比率平均 */
+var M = (function () {
+  'use strict';
+
+  var CACHE = new Map();
+
+  function scopeStores(f) {
+    f = f || {};
+    return WD.STORES.filter(function (s) {
+      if (f.brand && f.brand !== 'ALL' && s.brand !== f.brand) return false;
+      if (f.region && f.region !== 'ALL' && s.region !== f.region) return false;
+      if (f.store && f.store !== 'ALL' && s.id !== f.store) return false;
+      return true;
+    });
+  }
+
+  function ratio(n, d) {
+    if (d == null || d === 0 || n == null) return null;
+    return n / d;
+  }
+
+  function agg(stores, start, end, opts) {
+    opts = opts || {};
+    var platform = opts.platform || 'ALL';
+    var key = stores.map(function (s) { return s.id; }).join(',') + '|' + start + '|' + end + '|' + platform;
+    if (CACHE.has(key)) return CACHE.get(key);
+
+    var days = WD.listDates(start, end);
+    var idx = {};
+    var daily = days.map(function (ds, i) {
+      idx[ds] = i;
+      return { ds: ds, rev: 0, disc: 0, net: 0, guests: 0, orders: 0, dRev: 0, mNew: 0 };
+    });
+
+    var o = {
+      start: start, end: end, days: days.length, storeIds: stores.map(function (s) { return s.id; }),
+      core: { rev: 0, disc: 0, net: 0, guests: 0, orders: 0 },
+      delivery: {
+        rev: 0, orders: 0, netSales: 0, netCov: 0, food: 0, pack: 0, comm: 0, ship: 0,
+        gross: 0, contrib: 0, ordersCov: 0, netSettled: 0, byPlatform: {}
+      },
+      member: { newMembers: 0, txnCount: 0, txnAmount: 0 },
+      discMix: {},
+      daily: daily,
+      flags: { missingDays: 0, missingStores: {}, naStores: [], lowCostStores: [], settleMissingStores: [] },
+      storeCount: stores.length
+    };
+
+    stores.forEach(function (st) {
+      if (!st.delivery.length) o.flags.naStores.push(st);
+      if (st.delivery.length && st.costCoverage < 0.9) o.flags.lowCostStores.push(st);
+      if (st.settleMissing && st.settleMissing.length) o.flags.settleMissingStores.push(st);
+
+      var okDays = 0;
+      days.forEach(function (ds) {
+        var d = WD.dayData(st.id, ds);
+        if (d.status !== 'ok') {
+          o.flags.missingDays++;
+          o.flags.missingStores[st.id] = (o.flags.missingStores[st.id] || 0) + 1;
+          return;
+        }
+        okDays++;
+        o.core.rev += d.rev; o.core.disc += d.disc; o.core.net += d.net;
+        o.core.guests += d.guests; o.core.orders += d.orders;
+        o.member.newMembers += d.mNew;
+        o.member.txnCount += d.txnCount;
+        o.member.txnAmount += d.txnAmount;
+
+        var row = daily[idx[ds]];
+        row.rev += d.rev; row.disc += d.disc; row.net += d.net;
+        row.guests += d.guests; row.orders += d.orders; row.mNew += d.mNew;
+
+        for (var k in d.discMix) o.discMix[k] = (o.discMix[k] || 0) + d.discMix[k];
+
+        if (d.del) {
+          d.del.plats.forEach(function (p) {
+            if (platform !== 'ALL' && p.pid !== platform) return;
+            o.delivery.rev += p.rev;
+            o.delivery.orders += p.orders;
+            o.delivery.netSales += p.netSales;
+            o.delivery.netCov += p.netCov;
+            o.delivery.food += p.food;
+            o.delivery.pack += p.pack;
+            o.delivery.gross += p.gross;
+            o.delivery.ordersCov += p.covOrders;
+            if (!p.settleMissing) {
+              o.delivery.comm += p.comm;
+              o.delivery.ship += p.ship;
+              o.delivery.contrib += p.contrib;
+              o.delivery.netSettled += p.netCov;
+            }
+            var bp = o.delivery.byPlatform[p.pid];
+            if (!bp) {
+              bp = o.delivery.byPlatform[p.pid] = {
+                rev: 0, orders: 0, netSales: 0, netCov: 0, food: 0, pack: 0,
+                gross: 0, comm: 0, ship: 0, contrib: 0, ordersCov: 0, netSettled: 0
+              };
+            }
+            bp.rev += p.rev; bp.orders += p.orders; bp.netSales += p.netSales; bp.netCov += p.netCov;
+            bp.food += p.food; bp.pack += p.pack; bp.gross += p.gross;
+            bp.ordersCov += p.covOrders;
+            if (!p.settleMissing) {
+              bp.comm += p.comm; bp.ship += p.ship; bp.contrib += p.contrib; bp.netSettled += p.netCov;
+            }
+            row.dRev += p.rev;
+          });
+        }
+      });
+      if (!okDays) o.flags.missingStores[st.id] = days.length;
+    });
+
+    o.ratio = {
+      discRate: ratio(o.core.disc, o.core.rev),
+      ticket: ratio(o.core.net, o.core.guests),
+      orderTicket: ratio(o.core.net, o.core.orders),
+      deliveryShare: ratio(o.delivery.rev, o.core.net + o.delivery.rev),
+      deliveryTicket: ratio(o.delivery.rev, o.delivery.orders),
+      grossMargin: ratio(o.delivery.gross, o.delivery.netCov),
+      contribRate: ratio(o.delivery.contrib, o.delivery.netSettled),
+      costCoverage: ratio(o.delivery.ordersCov, o.delivery.orders),
+      netSales: o.delivery.netSales
+    };
+    o.missingStoreList = Object.keys(o.flags.missingStores).map(function (id) {
+      return { id: id, name: WD.STORE_MAP[id].name, days: o.flags.missingStores[id] };
+    });
+
+    CACHE.set(key, o);
+    if (CACHE.size > 400) CACHE.clear();
+    return o;
+  }
+
+  function aggByStore(stores, start, end, opts) {
+    return stores.map(function (st) { return agg([st], start, end, opts); });
+  }
+
+  function aggByBrand(stores, start, end, opts) {
+    var map = {};
+    stores.forEach(function (s) { (map[s.brand] = map[s.brand] || []).push(s); });
+    var out = [];
+    WD.BRANDS.forEach(function (b) {
+      if (map[b.id]) out.push({ brand: b, agg: agg(map[b.id], start, end, opts) });
+    });
+    return out;
+  }
+
+  function prevRange(start, end) {
+    var len = WD.dayDiff(start, end) + 1;
+    var pe = WD.addDays(start, -1);
+    return { start: WD.addDays(pe, -(len - 1)), end: pe };
+  }
+
+  function hasData(st, start, end) {
+    var days = WD.listDates(start, end);
+    for (var i = 0; i < days.length; i++) {
+      if (WD.dayData(st.id, days[i]).status === 'ok') return true;
+    }
+    return false;
+  }
+
+  function compare(stores, start, end, opts) {
+    var ps = WD.prevYear(start), pe = WD.prevYear(end);
+    var comp = [], excluded = [];
+    stores.forEach(function (st) {
+      var reason = null;
+      if (st.open > pe) reason = '基期未开业（新店，不可比）';
+      else if (st.close && st.close < start) reason = '本期前已闭店';
+      else if (!hasData(st, start, end)) reason = '本期无营业数据';
+      else if (!hasData(st, ps, pe)) reason = '基期无营业数据';
+      if (reason) excluded.push({ id: st.id, name: st.name, brand: st.brand, reason: reason });
+      else comp.push(st);
+    });
+    return {
+      cur: agg(comp, start, end, opts),
+      prev: agg(comp, ps, pe, opts),
+      comp: comp,
+      excluded: excluded,
+      pyStart: ps,
+      pyEnd: pe
+    };
+  }
+
+  function budget(stores, start, end) {
+    var months = WD.monthsBetween(start.slice(0, 7), end.slice(0, 7));
+    var amount = 0, elapsed = 0, total = 0;
+    months.forEach(function (ym) {
+      var dim = WD.daysInMonth(ym);
+      total += dim;
+      var ms = ym + '-01', me = ym + '-' + ('0' + dim).slice(-2);
+      var es = start > ms ? start : ms;
+      var ee = end < me ? end : me;
+      elapsed += WD.dayDiff(es, ee) + 1;
+      stores.forEach(function (st) { amount += WD.budgetMonth(st, ym); });
+    });
+    return { amount: amount, elapsed: elapsed, total: total, progress: total > 0 ? elapsed / total : null };
+  }
+
+  function memberAgg(stores, start, end) {
+    var months = WD.monthsBetween(start.slice(0, 7), end.slice(0, 7));
+    var out = { newMembers: 0, active: 0, repeat: 0, txnAmount: 0, stored: 0, storedRefund: 0, byBrand: {}, level: {} };
+    months.forEach(function (ym) {
+      stores.forEach(function (st) {
+        var mm = WD.memberMonth(st, ym, start, end);
+        out.newMembers += mm.newMembers;
+        out.active += mm.active;
+        out.repeat += mm.repeat;
+        out.txnAmount += mm.txnAmount;
+        out.stored += mm.stored;
+        out.storedRefund += mm.storedRefund;
+        var bb = out.byBrand[st.brand] || (out.byBrand[st.brand] = { newMembers: 0, active: 0, txnAmount: 0 });
+        bb.newMembers += mm.newMembers; bb.active += mm.active; bb.txnAmount += mm.txnAmount;
+      });
+    });
+    /* 期末会员数：演示用累计口径 */
+    out.endMembers = Math.round(out.active * 1.9 + out.newMembers * 1.2);
+    var brands = {};
+    stores.forEach(function (s) { brands[s.brand] = 1; });
+    Object.keys(brands).forEach(function (b) {
+      var mix = WD.memberLevelMix(b, end.slice(0, 7));
+      for (var k in mix) out.level[k] = (out.level[k] || 0) + mix[k];
+    });
+    return out;
+  }
+
+  function memberTrend(stores, endYm, n) {
+    var months = WD.lastMonths(endYm, n);
+    return months.map(function (ym) {
+      var dim = WD.daysInMonth(ym);
+      var s = ym + '-01', e = ym + '-' + ('0' + dim).slice(-2);
+      var a = agg(stores, s, e);
+      var ma = memberAgg(stores, s, e);
+      return { ym: ym, newMembers: ma.newMembers, active: ma.active, repeat: ma.repeat, txnAmount: ma.txnAmount, net: a.core.net };
+    });
+  }
+
+  function keyAccountAgg(stores, start, end) {
+    var months = WD.monthsBetween(start.slice(0, 7), end.slice(0, 7));
+    var ids = {};
+    stores.forEach(function (s) { ids[s.id] = 1; });
+    var rows = [];
+    WD.KEY_ACCOUNTS.forEach(function (acc) {
+      if (!ids[acc.store]) return;
+      var amt = 0, visits = 0, sets = 0;
+      months.forEach(function (ym) {
+        var r = WD.keyAccountMonth(acc, ym);
+        amt += r.amount; visits += r.visits; sets += r.sets;
+      });
+      rows.push({ mid: acc.mid, brand: acc.brand, store: acc.store, storeName: WD.STORE_MAP[acc.store].name, visits: visits, amount: amt, sets: sets });
+    });
+    rows.sort(function (a, b) { return b.amount - a.amount; });
+    var total = rows.reduce(function (a, b) { return a + b.amount; }, 0);
+    return { rows: rows, total: total };
+  }
+
+  function reviewAgg(stores, start, end) {
+    var months = WD.monthsBetween(start.slice(0, 7), end.slice(0, 7)).filter(function (ym) { return ym <= WD.SNAPSHOT_YM; });
+    if (!months.length) months = [WD.SNAPSHOT_YM];
+    var reviews = 0, bad = 0, ratingW = 0;
+    var themes = {}, dims = {}, collect = 0, checkin = 0;
+    var storeRows = [];
+    stores.forEach(function (st) {
+      var r = { store: st.id, name: st.name, brand: st.brand, reviews: 0, bad: 0, ratingW: 0, collect: 0, checkin: 0 };
+      months.forEach(function (ym) {
+        var rv = WD.reviewMonth(st, ym);
+        reviews += rv.reviews; bad += rv.bad; ratingW += rv.rating * rv.reviews;
+        r.reviews += rv.reviews; r.bad += rv.bad; r.ratingW += rv.rating * rv.reviews;
+        r.collect = Math.max(r.collect, rv.collect);
+        r.checkin = Math.max(r.checkin, rv.checkin);
+        for (var k in rv.themes) themes[k] = (themes[k] || 0) + rv.themes[k];
+        for (var k2 in rv.dims) { var dd = dims[k2] || (dims[k2] = { v: 0, n: 0 }); dd.v += rv.dims[k2] * rv.reviews; dd.n += rv.reviews; }
+      });
+      storeRows.push(r);
+    });
+    var dimOut = {};
+    for (var k3 in dims) dimOut[k3] = dims[k3].n > 0 ? dims[k3].v / dims[k3].n : null;
+    storeRows.forEach(function (r) {
+      r.rating = r.reviews > 0 ? r.ratingW / r.reviews : null;
+      r.badRate = r.reviews > 0 ? r.bad / r.reviews : null;
+    });
+    return {
+      reviews: reviews, bad: bad, badRate: ratio(bad, reviews),
+      rating: reviews > 0 ? ratingW / reviews : null,
+      themes: themes, dims: dimOut,
+      collect: storeRows.reduce(function (a, b) { return a + b.collect; }, 0),
+      checkin: storeRows.reduce(function (a, b) { return a + b.checkin; }, 0),
+      storeRows: storeRows
+    };
+  }
+
+  function wechatTrend(brandIds, endYm, n) {
+    var months = WD.lastMonths(endYm, n);
+    var rows = months.map(function (ym) {
+      var nf = 0, unf = 0, total = 0;
+      brandIds.forEach(function (b) {
+        var w = WD.wechatMonth(b, ym);
+        nf += w.newFollow; unf += w.unfollow; total += w.total;
+      });
+      return { ym: ym, newFollow: nf, unfollow: unf, net: nf - unf, total: total };
+    });
+    return rows;
+  }
+
+  function itemAgg(stores, start, end, opts) {
+    opts = opts || {};
+    var byBrand = {};
+    stores.forEach(function (s) { (byBrand[s.brand] = byBrand[s.brand] || []).push(s); });
+    var rows = [];
+    Object.keys(byBrand).forEach(function (bid) {
+      var net = agg(byBrand[bid], start, end).core.net;
+      if (net <= 0) return;
+      var items = WD.itemsByBrand(bid);
+      var list = WD.itemSales(items, net, end.slice(0, 7), start, end);
+      list.forEach(function (it) {
+        if (opts.cat && opts.cat !== 'ALL' && it.sub !== opts.cat) return;
+        if (opts.meal && opts.meal !== 'ALL' && it.meal && it.meal !== opts.meal) return;
+        rows.push(it);
+      });
+    });
+    var total = rows.reduce(function (a, b) { return a + b.amount; }, 0);
+    rows.forEach(function (r) { r.share = total > 0 ? r.amount / total : null; });
+    rows.sort(function (a, b) { return b.amount - a.amount; });
+    rows.forEach(function (r, i) { r.rank = i + 1; });
+    return { rows: rows, total: total, qty: rows.reduce(function (a, b) { return a + b.qty; }, 0) };
+  }
+
+  function storeStatus(st, start, end) {
+    if (st.close && st.close < start) return { key: 'closed', label: '闭店' };
+    var a = agg([st], start, end);
+    if (a.core.net <= 0) return { key: 'missing', label: '无数据' };
+    if (!st.delivery.length) return { key: 'na', label: '外卖不适用' };
+    if (st.costCoverage < 0.9) return { key: 'pending', label: '成本待补' };
+    return { key: 'ok', label: '正常' };
+  }
+
+  function deliveryTrend(stores, endYm, n, platform) {
+    var months = WD.lastMonths(endYm, n);
+    return months.map(function (ym) {
+      var dim = WD.daysInMonth(ym);
+      var a = agg(stores, ym + '-01', ym + '-' + ('0' + dim).slice(-2), { platform: platform || 'ALL' });
+      return {
+        ym: ym, rev: a.delivery.rev, netCov: a.delivery.netCov,
+        gross: a.delivery.gross, contrib: a.delivery.contrib,
+        margin: a.ratio.grossMargin, coverage: a.ratio.costCoverage,
+        contribRate: a.ratio.contribRate
+      };
+    });
+  }
+
+  return {
+    scopeStores: scopeStores, agg: agg, aggByStore: aggByStore, aggByBrand: aggByBrand,
+    compare: compare, prevRange: prevRange, budget: budget,
+    memberAgg: memberAgg, memberTrend: memberTrend, keyAccountAgg: keyAccountAgg,
+    reviewAgg: reviewAgg, wechatTrend: wechatTrend, itemAgg: itemAgg,
+    storeStatus: storeStatus, deliveryTrend: deliveryTrend, ratio: ratio
+  };
+})();
+
+</script>
+<script>
+/* 轻量 SVG 图表：无第三方依赖，支持折线与分组/堆叠柱 */
+var Chart = (function () {
+  'use strict';
+  var tipEl = null;
+
+  function tip() {
+    if (!tipEl) tipEl = document.getElementById('chartTip');
+    return tipEl;
+  }
+  function showTip(html, ev) {
+    var t = tip();
+    t.innerHTML = html;
+    t.classList.add('show');
+    moveTip(ev);
+  }
+  function moveTip(ev) {
+    var t = tip();
+    var x = ev.clientX + 14, y = ev.clientY + 14;
+    var w = t.offsetWidth, h = t.offsetHeight;
+    if (x + w > window.innerWidth - 8) x = ev.clientX - w - 14;
+    if (y + h > window.innerHeight - 8) y = ev.clientY - h - 14;
+    t.style.left = x + 'px';
+    t.style.top = y + 'px';
+  }
+  function hideTip() { tip().classList.remove('show'); }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function nice(v) {
+    if (!isFinite(v) || v <= 0) return 10;
+    var p = Math.pow(10, Math.floor(Math.log10(v)));
+    var n = v / p;
+    var steps = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+    for (var i = 0; i < steps.length; i++) if (n <= steps[i]) return steps[i] * p;
+    return 10 * p;
+  }
+  function widthOf(el) {
+    var w = el.clientWidth;
+    if (!w) w = (el.parentNode && el.parentNode.clientWidth) || 640;
+    return Math.max(300, w - 2);
+  }
+
+  function line(el, o) {
+    if (!el) return;
+    var labels = o.labels || [];
+    var series = (o.series || []).filter(function (s) { return s.data && s.data.some(function (v) { return v != null; }); });
+    var W = widthOf(el), H = o.height || 232;
+    if (!labels.length || !series.length) {
+      el.innerHTML = '<div class="muted" style="padding:36px 0;text-align:center">当前筛选范围无数据</div>';
+      return;
+    }
+    var pad = { l: 60, r: 16, t: 18, b: 30 };
+    var iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    var max = 0;
+    series.forEach(function (s) { s.data.forEach(function (v) { if (v != null && v > max) max = v; }); });
+    max = nice(max * 1.1) || 10;
+    var n = labels.length;
+    function X(i) { return n > 1 ? pad.l + i * iw / (n - 1) : pad.l + iw / 2; }
+    function Y(v) { return pad.t + ih - (v / max) * ih; }
+
+    var s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" width="100%">';
+    for (var g = 0; g <= 4; g++) {
+      var yy = pad.t + ih * g / 4, val = max * (1 - g / 4);
+      s += '<line class="grid" x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + yy + '" y2="' + yy + '"/>';
+      s += '<text class="axis" x="' + (pad.l - 8) + '" y="' + (yy + 3.5) + '" text-anchor="end">' + esc(o.fmtY ? o.fmtY(val) : Math.round(val)) + '</text>';
+    }
+    var step = Math.ceil(n / 6);
+    labels.forEach(function (lb, i) {
+      if (i % step === 0 || i === n - 1) {
+        s += '<text class="axis" x="' + X(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(lb) + '</text>';
+      }
+    });
+    series.forEach(function (se) {
+      var d = '', started = false;
+      se.data.forEach(function (v, i) {
+        if (v == null) return;
+        d += (started ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1) + ' ';
+        started = true;
+      });
+      if (se.fill && d) {
+        s += '<path d="' + d + 'L' + X(n - 1).toFixed(1) + ' ' + (pad.t + ih) + ' L' + pad.l + ' ' + (pad.t + ih) + ' Z" fill="' + se.color + '" opacity="0.09"/>';
+      }
+      s += '<path d="' + d + '" fill="none" stroke="' + se.color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    });
+    var band = n > 1 ? iw / (n - 1) : iw;
+    for (var i2 = 0; i2 < n; i2++) {
+      s += '<rect x="' + (X(i2) - band / 2) + '" y="' + pad.t + '" width="' + band + '" height="' + ih + '" fill="transparent" data-hit="' + i2 + '"/>';
+    }
+    s += '</svg>';
+    el.innerHTML = s;
+
+    el.querySelectorAll('[data-hit]').forEach(function (r) {
+      r.addEventListener('mouseenter', function (ev) {
+        var i = +r.getAttribute('data-hit');
+        var html = '<b>' + esc(labels[i]) + '</b>';
+        series.forEach(function (se) {
+          var v = se.data[i];
+          html += '<div><span style="color:' + se.color + '">●</span> ' + esc(se.name) + '：' + (v == null ? '—' : esc(o.fmtTip ? o.fmtTip(v) : Math.round(v))) + '</div>';
+        });
+        showTip(html, ev);
+      });
+      r.addEventListener('mousemove', moveTip);
+      r.addEventListener('mouseleave', hideTip);
+    });
+  }
+
+  function bars(el, o) {
+    if (!el) return;
+    var labels = o.labels || [];
+    var series = o.series || [];
+    var W = widthOf(el), H = o.height || 232;
+    if (!labels.length) {
+      el.innerHTML = '<div class="muted" style="padding:36px 0;text-align:center">当前筛选范围无数据</div>';
+      return;
+    }
+    var pad = { l: 60, r: 16, t: 18, b: 34 };
+    var iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    var max = 0;
+    labels.forEach(function (_, i) {
+      if (o.stacked) {
+        var sum = 0;
+        series.forEach(function (se) { sum += (se.data[i] || 0); });
+        max = Math.max(max, sum);
+      } else {
+        series.forEach(function (se) { max = Math.max(max, se.data[i] || 0); });
+      }
+    });
+    max = nice(max * 1.1) || 10;
+    var n = labels.length, ns = series.length;
+    var band = iw / n;
+    var maxBw = ns === 1 ? 56 : 28;
+    var bw = o.stacked ? Math.min(46, band * 0.5) : Math.min(maxBw, band * 0.72 / Math.max(1, ns));
+
+    var s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" width="100%">';
+    for (var g = 0; g <= 4; g++) {
+      var yy = pad.t + ih * g / 4, val = max * (1 - g / 4);
+      s += '<line class="grid" x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + yy + '" y2="' + yy + '"/>';
+      s += '<text class="axis" x="' + (pad.l - 8) + '" y="' + (yy + 3.5) + '" text-anchor="end">' + esc(o.fmtY ? o.fmtY(val) : Math.round(val)) + '</text>';
+    }
+    labels.forEach(function (lb, i) {
+      var cx = pad.l + band * i + band / 2;
+      s += '<text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(lb) + '</text>';
+      if (o.stacked) {
+        var acc = 0;
+        series.forEach(function (se, si) {
+          var v = se.data[i] || 0;
+          var h = (v / max) * ih;
+          var y = pad.t + ih - h - acc;
+          s += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw + '" height="' + Math.max(0, h).toFixed(1) + '" fill="' + se.color + '" rx="1.5" data-tip="' + esc(se.name + '：' + (o.fmtTip ? o.fmtTip(v) : Math.round(v))) + '" data-idx="' + i + '"/>';
+          acc += h;
+        });
+      } else {
+        series.forEach(function (se, si) {
+          var v = se.data[i] || 0;
+          var h = (v / max) * ih;
+          var x = cx - (ns * bw) / 2 + si * bw;
+          s += '<rect class="' + (o.onClick ? 'bar-hit' : '') + '" x="' + x.toFixed(1) + '" y="' + (pad.t + ih - h).toFixed(1) + '" width="' + (bw - 3) + '" height="' + Math.max(0, h).toFixed(1) + '" fill="' + se.color + '" rx="2" data-tip="' + esc(se.name + '：' + (o.fmtTip ? o.fmtTip(v) : Math.round(v))) + '" data-idx="' + i + '"/>';
+        });
+      }
+    });
+    s += '</svg>';
+    el.innerHTML = s;
+
+    el.querySelectorAll('[data-tip]').forEach(function (r) {
+      r.addEventListener('mouseenter', function (ev) { showTip('<b>' + esc(labels[+r.getAttribute('data-idx')] || '') + '</b><div>' + esc(r.getAttribute('data-tip')) + '</div>', ev); });
+      r.addEventListener('mousemove', moveTip);
+      r.addEventListener('mouseleave', hideTip);
+      if (o.onClick) {
+        r.addEventListener('click', function () { o.onClick(labels[+r.getAttribute('data-idx')], +r.getAttribute('data-idx')); });
+      }
+    });
+  }
+
+  return { line: line, bars: bars };
+})();
+
+</script>
+<script>
+/* 看板演示应用层 */
+(function () {
+  'use strict';
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  var ROLES = {
+    exec:   { id: 'exec',   name: '集团管理层',           cost: true,  sensitive: false, lock: {} },
+    mkt:    { id: 'mkt',    name: '市场部',               cost: true,  sensitive: true,  lock: {} },
+    brand:  { id: 'brand',  name: '品牌负责人（拉蒂娜）', cost: true,  sensitive: false, lock: { brand: 'LATINA' } },
+    region: { id: 'region', name: '区域负责人（华东）',   cost: false, sensitive: false, lock: { region: '华东' } },
+    store:  { id: 'store',  name: '门店店长（静安店）',   cost: false, sensitive: false, lock: { store: 'S0103' } },
+    fin:    { id: 'fin',    name: '财务',                 cost: true,  sensitive: false, lock: {} }
+  };
+
+  var state = {
+    tab: 'home', period: 'month', start: '', end: '',
+    brand: 'ALL', region: 'ALL', store: 'ALL', platform: 'ALL', role: 'exec',
+    itemCat: 'ALL', itemMeal: 'ALL'
+  };
+  var lastDetail = null;
+
+  /* ---------- 格式化 ---------- */
+  function fmtMoney(v) {
+    if (v == null || isNaN(v)) return '—';
+    var a = Math.abs(v);
+    if (a >= 1e8) return (v / 1e8).toFixed(2) + ' 亿';
+    if (a >= 1e4) return (v / 1e4).toFixed(1) + ' 万';
+    return Math.round(v).toLocaleString('zh-CN');
+  }
+  function fmtYuan(v) {
+    if (v == null || isNaN(v)) return '—';
+    return Math.round(v).toLocaleString('zh-CN');
+  }
+  function fmtPct(v, d) {
+    if (v == null || isNaN(v)) return '—';
+    return (v * 100).toFixed(d == null ? 1 : d) + '%';
+  }
+  function fmtNum(v) {
+    if (v == null || isNaN(v)) return '—';
+    return Math.round(v).toLocaleString('zh-CN');
+  }
+  function delta(cur, prev) {
+    if (cur == null || prev == null || prev === 0) return null;
+    return (cur - prev) / prev;
+  }
+  function deltaHtml(v, asPp) {
+    if (v == null || isNaN(v)) return '<span class="dlat flat">—</span>';
+    var cls = v > 0.0005 ? 'up' : (v < -0.0005 ? 'down' : 'flat');
+    if (asPp) return '<span class="dlat ' + cls + '">' + (v > 0 ? '+' : '') + (v * 100).toFixed(1) + 'pp</span>';
+    return '<span class="dlat ' + cls + '">' + (v > 0 ? '+' : '') + (v * 100).toFixed(1) + '%</span>';
+  }
+  function chip(key, label) {
+    var map = { ok: 'ok', na: 'na', pending: 'pending', missing: 'missing', mismatch: 'mismatch', closed: 'closed', finance: 'finance' };
+    return '<span class="chip ' + (map[key] || 'na') + '">' + label + '</span>';
+  }
+  function storeChip(key, label) {
+    return chip(key, label);
+  }
+
+  /* ---------- 基础组件 ---------- */
+  function card(title, body, opts) {
+    opts = opts || {};
+    return '<section class="card"><div class="card-head"><h3>' + title + '</h3>' +
+      (opts.hint ? '<span class="hint">' + opts.hint + '</span>' : '') +
+      (opts.right ? '<div class="right">' + opts.right + '</div>' : '') +
+      '</div>' + body + '</section>';
+  }
+
+  function kpi(o) {
+    var meta = '';
+    if (o.yoyShow !== false) meta += '<span>同比 ' + deltaHtml(o.yoy, o.pp) + '</span>';
+    if (o.momShow !== false) meta += '<span>环比 ' + deltaHtml(o.mom, o.pp) + '</span>';
+    if (o.note) meta += '<span>' + o.note + '</span>';
+    return '<div class="kpi">' +
+      (o.tag ? '<div class="tag">' + o.tag + '</div>' : '') +
+      '<div class="k-label">' + o.label + '</div>' +
+      '<div class="k-val">' + o.value + (o.unit ? '<small>' + o.unit + '</small>' : '') + '</div>' +
+      '<div class="k-meta">' + meta + '</div></div>';
+  }
+
+  function tbl(cols, rows, opts) {
+    opts = opts || {};
+    var h = '<div class="tbl-wrap"><table class="tbl"><thead><tr>';
+    cols.forEach(function (c) { h += '<th class="' + (c.align || '') + '">' + c.t + '</th>'; });
+    h += '</tr></thead><tbody>';
+    if (!rows.length) h += '<tr><td colspan="' + cols.length + '" class="muted" style="text-align:center;padding:18px">当前筛选范围无数据</td></tr>';
+    rows.forEach(function (r) {
+      var attrs = opts.rowAttrs ? opts.rowAttrs(r) : '';
+      h += '<tr class="' + (opts.clickable ? 'clickable' : '') + '" ' + attrs + '>';
+      cols.forEach(function (c) {
+        var v = c.render ? c.render(r) : (r[c.k] == null ? '—' : r[c.k]);
+        h += '<td class="' + (c.align || '') + '">' + v + '</td>';
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
+  }
+
+  function notice(type, html) {
+    return '<div class="notice ' + type + '">' + html + '</div>';
+  }
+
+  /* ---------- 筛选与状态 ---------- */
+  function shiftMonth(ym, n) {
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7) + n;
+    while (m <= 0) { m += 12; y--; }
+    while (m > 12) { m -= 12; y++; }
+    return y + '-' + ('0' + m).slice(-2);
+  }
+
+  function computePeriod() {
+    var cut = WD.DATA_CUT, s, e;
+    switch (state.period) {
+      case 'month':
+        s = cut.slice(0, 7) + '-01'; e = cut; break;
+      case 'lastMonth': {
+        var ym = shiftMonth(cut.slice(0, 7), -1);
+        s = ym + '-01'; e = ym + '-' + ('0' + WD.daysInMonth(ym)).slice(-2); break;
+      }
+      case 'year':
+        s = cut.slice(0, 4) + '-01-01'; e = cut; break;
+      case 'last30':
+        e = cut; s = WD.addDays(cut, -29); break;
+      case 'week': {
+        var d = WD.s2d(cut), dow = (d.getDay() + 6) % 7;
+        s = WD.addDays(cut, -dow); e = cut; break;
+      }
+      default:
+        return;
+    }
+    state.start = s; state.end = e;
+    $('#dStart').value = s; $('#dEnd').value = e;
+  }
+
+  function applyRole() {
+    var role = ROLES[state.role];
+    var brandSel = $('#brandSel'), regionSel = $('#regionSel'), storeSel = $('#storeSel');
+    if (role.lock.brand) { state.brand = role.lock.brand; state.region = 'ALL'; state.store = 'ALL'; }
+    if (role.lock.region) { state.brand = 'ALL'; state.region = role.lock.region; state.store = 'ALL'; }
+    if (role.lock.store) { var st = WD.STORE_MAP[role.lock.store]; state.brand = st.brand; state.region = st.region; state.store = st.id; }
+
+    brandSel.disabled = !!role.lock.brand || !!role.lock.store;
+    regionSel.disabled = !!role.lock.region || !!role.lock.store;
+    storeSel.disabled = !!role.lock.store;
+
+    if (state.store !== 'ALL') { var s2 = WD.STORE_MAP[state.store]; state.brand = s2.brand; state.region = s2.region; }
+    else if (state.brand !== 'ALL' && state.region === 'ALL') { /* keep */ }
+
+    brandSel.value = state.brand;
+    regionSel.value = state.region;
+    fillStores();
+    storeSel.value = state.store;
+  }
+
+  function fillStores() {
+    var sel = $('#storeSel');
+    var list = WD.STORES.filter(function (s) {
+      if (state.brand !== 'ALL' && s.brand !== state.brand) return false;
+      if (state.region !== 'ALL' && s.region !== state.region) return false;
+      return true;
+    });
+    var h = '<option value="ALL">全部门店（' + list.length + '）</option>';
+    list.forEach(function (s) {
+      var closed = s.close ? '（已闭店）' : '';
+      h += '<option value="' + s.id + '">' + s.name + closed + '</option>';
+    });
+    sel.innerHTML = h;
+    if (state.store !== 'ALL' && !list.some(function (s) { return s.id === state.store; })) state.store = 'ALL';
+    sel.value = state.store;
+  }
+
+  function scopeStores() {
+    var f = { brand: state.brand, region: state.region, store: state.store };
+    return M.scopeStores(f);
+  }
+
+  function scopeText() {
+    var parts = [];
+    parts.push(state.brand === 'ALL' ? '四品牌' : WD.BRAND_MAP[state.brand].name);
+    parts.push(state.region === 'ALL' ? '全部区域' : state.region);
+    parts.push(state.store === 'ALL' ? '全部门店' : WD.STORE_MAP[state.store].name);
+    return parts.join(' · ');
+  }
+
+  function brandName(id) { return id === 'ALL' ? '集团' : WD.BRAND_MAP[id].name; }
+
+  function crumbHtml() {
+    var h = '';
+    var b = state.brand, s = state.store;
+    h += '<a data-act="crumb-root">集团</a>';
+    if (b !== 'ALL') h += ' <span>›</span> <b>' + WD.BRAND_MAP[b].name + '</b>';
+    if (s !== 'ALL') h += ' <span>›</span> <b>' + WD.STORE_MAP[s].name + '</b>';
+    if (b !== 'ALL' || s !== 'ALL') h += ' <span style="margin-left:2px;color:#c7ccd6">|</span> <a data-act="crumb-root" style="font-size:11.5px">回到集团</a>';
+    return h;
+  }
+
+  /* ---------- 首页 ---------- */
+  function buildHome() {
+    var scope = scopeStores(), start = state.start, end = state.end;
+    var cur = M.agg(scope, start, end);
+    var pr = M.prevRange(start, end);
+    var prev = M.agg(scope, pr.start, pr.end);
+    var cmp = M.compare(scope, start, end);
+    var naAll = cur.delivery.rev === 0;
+    var dsRatio = cur.ratio.deliveryShare;
+
+    var levelLabel = state.store !== 'ALL' ? '门店' : (state.brand !== 'ALL' ? '品牌' : '集团');
+    var kpis = '<div class="grid g6">' +
+      kpi({ label: levelLabel + '实收', value: fmtMoney(cur.core.net), yoy: delta(cmp.cur.core.net, cmp.prev.core.net), mom: delta(cur.core.net, prev.core.net) }) +
+      kpi({ label: '客流（人次）', value: fmtNum(cur.core.guests), yoy: delta(cmp.cur.core.guests, cmp.prev.core.guests), mom: delta(cur.core.guests, prev.core.guests) }) +
+      kpi({ label: '人均消费', value: cur.ratio.ticket == null ? '—' : cur.ratio.ticket.toFixed(1), unit: '元', yoy: delta(cmp.cur.ratio.ticket, cmp.prev.ratio.ticket), mom: delta(cur.ratio.ticket, prev.ratio.ticket) }) +
+      kpi({ label: '折扣率', value: fmtPct(cur.ratio.discRate), yoy: cmp.cur.ratio.discRate == null || cmp.prev.ratio.discRate == null ? null : cmp.cur.ratio.discRate - cmp.prev.ratio.discRate, mom: cur.ratio.discRate == null || prev.ratio.discRate == null ? null : cur.ratio.discRate - prev.ratio.discRate, pp: true }) +
+      kpi({ label: '新增会员', value: fmtNum(cur.member.newMembers), unit: '人', yoy: delta(cmp.cur.member.newMembers, cmp.prev.member.newMembers), mom: delta(cur.member.newMembers, prev.member.newMembers) }) +
+      kpi({
+        label: '外卖营收占比', value: naAll ? '不适用' : fmtPct(dsRatio), yoy: naAll ? null : delta(cmp.cur.ratio.deliveryShare, cmp.prev.ratio.deliveryShare),
+        mom: naAll ? null : delta(cur.ratio.deliveryShare, prev.ratio.deliveryShare),
+        tag: naAll ? chip('na', '不适用') : ''
+      }) +
+      '</div>';
+
+    var compareNote = notice('info',
+      '<div><b>同比口径</b>：本期 ' + start + ' 至 ' + end + ' 对比 ' + cmp.pyStart + ' 至 ' + cmp.pyEnd +
+      '，参与同比的可比门店 <b>' + cmp.comp.length + '</b> 家' +
+      (cmp.excluded.length ? '，排除 <b>' + cmp.excluded.length + '</b> 家（' +
+        cmp.excluded.map(function (x) { return x.name + '：' + x.reason; }).join('；') + '）' : '') +
+      '。集团与品牌的比率均由汇总分子/分母重算；环比对比上一等长周期（' + pr.start + ' 至 ' + pr.end + '）。</div>');
+
+    var upHtml = '<div class="time-list">' + WD.UPDATES.map(function (u) {
+      return '<div class="time-row"><div class="d">' + u.domain + '</div><div class="n">' + u.note + '</div><div class="t">' + u.time + '</div></div>';
+    }).join('') + '</div>';
+
+    var brandGroups = M.aggByBrand(scope, start, end);
+    var rankRows = M.aggByStore(scope, start, end).map(function (a) {
+      var st = WD.STORE_MAP[a.storeIds[0]];
+      var c = M.compare([st], start, end);
+      var status = M.storeStatus(st, start, end);
+      return {
+        id: st.id, name: st.name, brand: WD.BRAND_MAP[st.brand].name,
+        net: a.core.net, yoy: delta(c.cur.core.net, c.prev.core.net),
+        guests: a.core.guests, ticket: a.ratio.ticket, discRate: a.ratio.discRate,
+        status: status
+      };
+    }).sort(function (a, b) { return b.net - a.net; });
+
+    var rankHtml = tbl([
+      { t: '排名', align: 'c', render: function (r, i) { return rankRows.indexOf(r) + 1; } },
+      { t: '门店', render: function (r) { return '<b>' + r.name + '</b>'; } },
+      { t: '品牌', render: function (r) { return r.brand; } },
+      { t: '实收', align: 'r', render: function (r) { return fmtYuan(r.net); } },
+      { t: '同比', align: 'r', render: function (r) { return deltaHtml(r.yoy); } },
+      { t: '客流', align: 'r', render: function (r) { return fmtNum(r.guests); } },
+      { t: '人均', align: 'r', render: function (r) { return r.ticket == null ? '—' : r.ticket.toFixed(0); } },
+      { t: '折扣率', align: 'r', render: function (r) { return fmtPct(r.discRate); } },
+      { t: '状态', align: 'c', render: function (r) { return storeChip(r.status.key, r.status.label); } }
+    ], rankRows.slice(0, 10), {
+      clickable: true,
+      rowAttrs: function (r) { return 'data-act="drill-store" data-store="' + r.id + '"'; }
+    });
+
+    var anomalies = WD.anomalies(start, end);
+    var anomalyHtml = anomalies.length ? '<div>' + anomalies.map(function (a) {
+      return '<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed var(--line-2)">' +
+        '<span style="min-width:88px;color:var(--muted);font-size:11.5px">' + a.date + '</span>' +
+        chip(a.level === 'err' ? 'missing' : a.level === 'warn' ? 'pending' : a.level === 'mismatch' ? 'mismatch' : 'closed', a.type) +
+        '<span style="font-size:12px">' + WD.STORE_MAP[a.store].name + ' · ' + a.detail + '</span></div>';
+    }).join('') + '</div>' : '<div class="muted">本期无异常</div>';
+
+    var html =
+      kpis +
+      '<div class="mt12">' + compareNote + '</div>' +
+      '<div class="grid g23 mt12">' +
+        card('实收趋势', '<div id="chNet"></div>', { hint: '元 · 按日汇总' }) +
+        card('数据更新时间', upHtml, { hint: '按数据域展示，避免用一个时间掩盖延迟' }) +
+      '</div>' +
+      '<div class="grid g2 mt12">' +
+        card('客流趋势', '<div id="chGuests"></div>', { hint: '人次 · 按日汇总' }) +
+        card('四品牌实收对比', '<div id="chBrand"></div>', { hint: '点击柱状图可下钻品牌' }) +
+      '</div>' +
+      '<div class="grid g23 mt12">' +
+        card('门店实收排行 Top 10', rankHtml, { hint: '点击行可下钻门店' }) +
+        card('数据异常与状态清单', anomalyHtml, { hint: '缺失、待补、拆分不一致不做静默处理' }) +
+      '</div>';
+
+    function draw() {
+      var nb = bucket(cur.daily, 'net', 40);
+      Chart.line($('#chNet'), {
+        labels: nb.labels, series: [{ name: '实收', color: '#1f5fbf', data: nb.data, fill: true }],
+        fmtY: function (v) { return fmtMoney(v); }, fmtTip: function (v) { return fmtYuan(v) + ' 元'; }
+      });
+      var gb = bucket(cur.daily, 'guests', 40);
+      Chart.line($('#chGuests'), {
+        labels: gb.labels, series: [{ name: '客流', color: '#0F766E', data: gb.data, fill: true }],
+        fmtY: function (v) { return fmtNum(v); }, fmtTip: function (v) { return fmtNum(v) + ' 人次'; }
+      });
+      Chart.bars($('#chBrand'), {
+        labels: brandGroups.map(function (x) { return x.brand.name; }),
+        series: [{ name: '实收', color: '#1f5fbf', data: brandGroups.map(function (x) { return x.agg.core.net; }) }],
+        fmtY: function (v) { return fmtMoney(v); }, fmtTip: function (v) { return fmtYuan(v) + ' 元'; },
+        onClick: function (label, idx) {
+          state.brand = brandGroups[idx].brand.id; state.region = 'ALL'; state.store = 'ALL';
+          syncFilters(); render(); toast('已下钻到品牌：' + label);
+        }
+      });
+    }
+    return { html: html, draw: draw };
+  }
+
+  function bucket(daily, key, max) {
+    if (daily.length <= max) {
+      return { labels: daily.map(function (d) { return d.ds.slice(5); }), data: daily.map(function (d) { return d[key]; }) };
+    }
+    var step = Math.ceil(daily.length / max), labels = [], data = [];
+    for (var i = 0; i < daily.length; i += step) {
+      var chunk = daily.slice(i, i + step);
+      labels.push(chunk[0].ds.slice(5) + (chunk.length > 1 ? '~' + chunk[chunk.length - 1].ds.slice(5) : ''));
+      data.push(chunk.reduce(function (a, b) { return a + b[key]; }, 0));
+    }
+    return { labels: labels, data: data };
+  }
+
+  /* ---------- 经营与折扣 ---------- */
+  function buildSales() {
+    var scope = scopeStores(), start = state.start, end = state.end;
+    var cur = M.agg(scope, start, end);
+    var pr = M.prevRange(start, end);
+    var prev = M.agg(scope, pr.start, pr.end);
+    var cmp = M.compare(scope, start, end);
+    var bp = M.budget(scope, start, end);
+    var compRate = bp.amount > 0 ? cur.core.net / bp.amount : null;
+    var gap = bp.amount > 0 ? bp.amount - cur.core.net : null;
+    var remainDays = Math.max(0, bp.total - bp.elapsed);
+    var dailyTarget = gap != null && remainDays > 0 ? gap / remainDays : null;
+
+    var kpis = '<div class="grid g4">' +
+      kpi({ label: '实收', value: fmtMoney(cur.core.net), yoy: delta(cmp.cur.core.net, cmp.prev.core.net), mom: delta(cur.core.net, prev.core.net) }) +
+      kpi({ label: '流水（应收）', value: fmtMoney(cur.core.rev), yoy: delta(cmp.cur.core.rev, cmp.prev.core.rev), mom: delta(cur.core.rev, prev.core.rev) }) +
+      kpi({ label: '优惠金额', value: fmtMoney(cur.core.disc), yoy: delta(cmp.cur.core.disc, cmp.prev.core.disc), mom: delta(cur.core.disc, prev.core.disc) }) +
+      kpi({ label: '折扣率', value: fmtPct(cur.ratio.discRate), yoy: cmp.cur.ratio.discRate == null ? null : cmp.cur.ratio.discRate - cmp.prev.ratio.discRate, mom: cur.ratio.discRate == null ? null : cur.ratio.discRate - prev.ratio.discRate, pp: true }) +
+      '</div>' +
+      '<div class="grid g4 mt12">' +
+      kpi({ label: '预算完成率', value: compRate == null ? '未下发' : fmtPct(compRate), yoyShow: false, momShow: false, note: '时间进度 ' + fmtPct(bp.progress) }) +
+      kpi({ label: '预算缺口', value: gap == null ? '—' : fmtMoney(gap), yoyShow: false, momShow: false, note: gap != null && gap < 0 ? '已超预算' : '距预算' }) +
+      kpi({ label: '剩余日均目标', value: dailyTarget == null ? '—' : fmtMoney(dailyTarget), yoyShow: false, momShow: false, note: '剩余 ' + remainDays + ' 天' }) +
+      kpi({ label: '时间进度', value: fmtPct(bp.progress), yoyShow: false, momShow: false, note: '按自然日计算' }) +
+      '</div>';
+
+    var groups = M.aggByBrand(scope, start, end);
+    var mixKeys = ['会员折扣', '优惠券', '外卖活动', '平台补贴', '政府补贴', '其他'];
+    var mixColors = { '会员折扣': '#1f5fbf', '优惠券': '#3aa0a0', '外卖活动': '#B45309', '平台补贴': '#7C3AED', '政府补贴': '#0F766E', '其他': '#9aa3b2' };
+    var mixSeries = mixKeys.map(function (k) {
+      return { name: k, color: mixColors[k], data: groups.map(function (g) { return g.agg.discMix[k] || 0; }) };
+    });
+
+    var storeRows = M.aggByStore(scope, start, end).map(function (a) {
+      var st = WD.STORE_MAP[a.storeIds[0]];
+      var c = M.compare([st], start, end);
+      var pv = M.agg([st], pr.start, pr.end);
+      var b = M.budget([st], start, end);
+      var status = M.storeStatus(st, start, end);
+      return {
+        id: st.id, name: st.name, brand: WD.BRAND_MAP[st.brand].name,
+        net: a.core.net, yoy: delta(c.cur.core.net, c.prev.core.net), mom: delta(a.core.net, pv.core.net),
+        guests: a.core.guests, ticket: a.ratio.ticket, discRate: a.ratio.discRate,
+        compRate: b.amount > 0 ? a.core.net / b.amount : null,
+        status: status
+      };
+    }).sort(function (a, b) { return b.net - a.net; });
+
+    var storeTbl = tbl([
+      { t: '门店', render: function (r) { return '<b>' + r.name + '</b>'; } },
+      { t: '品牌', render: function (r) { return r.brand; } },
+      { t: '实收', align: 'r', render: function (r) { return fmtYuan(r.net); } },
+      { t: '同比', align: 'r', render: function (r) { return deltaHtml(r.yoy); } },
+      { t: '环比', align: 'r', render: function (r) { return deltaHtml(r.mom); } },
+      { t: '客流', align: 'r', render: function (r) { return fmtNum(r.guests); } },
+      { t: '人均', align: 'r', render: function (r) { return r.ticket == null ? '—' : r.ticket.toFixed(0); } },
+      { t: '折扣率', align: 'r', render: function (r) { return fmtPct(r.discRate); } },
+      { t: '预算完成率', align: 'r', render: function (r) { return r.compRate == null ? '未下发' : fmtPct(r.compRate); } },
+      { t: '状态', align: 'c', render: function (r) { return storeChip(r.status.key, r.status.label); } }
+    ], storeRows, { clickable: true, rowAttrs: function (r) { return 'data-act="drill-store" data-store="' + r.id + '"'; } });
+
+    var html =
+      kpis +
+      '<div class="grid g2 mt12">' +
+        card('实收与流水趋势', '<div id="chSaleTrend"></div>', {
+          hint: '元',
+          right: '<div class="legend"><span><i style="background:#1f5fbf"></i>实收</span><span><i style="background:#9db8e8"></i>流水</span></div>'
+        }) +
+        card('客流趋势', '<div id="chGuestTrend"></div>', { hint: '人次' }) +
+      '</div>' +
+      '<div class="grid g32 mt12">' +
+        card('折扣结构（按品牌）', '<div id="chMix"></div>' +
+          '<div class="legend" style="margin-top:8px">' +
+          mixKeys.map(function (k) { return '<span><i style="background:' + mixColors[k] + '"></i>' + k + '</span>'; }).join('') +
+          '</div>', { hint: '元 · 优惠金额按分类拆分，平台/政府补贴单列' }) +
+        card('门店同比 / 环比 / 预算达成', storeTbl, {
+          hint: '比率按门店分子分母重算',
+          right: '<button class="link" data-act="detail" data-detail="storeDaily">门店日报</button>' +
+                 '<button class="link" data-act="detail" data-detail="discountDetail">优惠明细</button>'
+        }) +
+      '</div>';
+
+    if (cur.flags.lowCostStores.length || cur.flags.settleMissingStores.length || cur.flags.naStores.length) {
+      html += '<div class="mt12">' + notice('warn',
+        '<div><b>状态提示</b>：' +
+        (cur.flags.naStores.length ? '未开通外卖 ' + cur.flags.naStores.length + ' 家（显示“不适用”）；' : '') +
+        (cur.flags.lowCostStores.length ? '成本覆盖不足 ' + cur.flags.lowCostStores.length + ' 家（显示“待补”）；' : '') +
+        (cur.flags.settleMissingStores.length ? '结算明细缺失 ' + cur.flags.settleMissingStores.length + ' 家（佣金/配送费待补）；' : '') +
+        '成本与费用口径待财务确认。</div>') + '</div>';
+    }
+
+    function draw() {
+      var a = bucket(cur.daily, 'net', 40), b = bucket(cur.daily, 'rev', 40);
+      Chart.line($('#chSaleTrend'), {
+        labels: a.labels,
+        series: [
+          { name: '实收', color: '#1f5fbf', data: a.data },
+          { name: '流水', color: '#9db8e8', data: b.data }
+        ],
+        fmtY: function (v) { return fmtMoney(v); }, fmtTip: function (v) { return fmtYuan(v) + ' 元'; }
+      });
+      var g = bucket(cur.daily, 'guests', 40);
+      Chart.line($('#chGuestTrend'), {
+        labels: g.labels, series: [{ name: '客流', color: '#0F766E', data: g.data }],
+        fmtY: function (v) { return fmtNum(v); }, fmtTip: function (v) { return fmtNum(v) + ' 人次'; }
+      });
+      Chart.bars($('#chMix'), {
+        labels: groups.map(function (x) { return x.brand.name; }),
+        series: mixSeries, stacked: true,
+        fmtY: function (v) { return fmtMoney(v); }, fmtTip: function (v) { return fmtYuan(v) + ' 元'; }
+      });
+    }
+    return { html: html, draw: draw };
+  }
+
+  /* ---------- 菜品与套餐 ---------- */
+  function itemCatOptions(scope) {
+    var brands = {};
+    scope.forEach(function (s) { brands[s.brand] = 1; });
+    var subs = {};
+    Object.keys(brands).forEach(function (b) {
+      WD.itemsByBrand(b).forEach(function (i) { subs[i.sub] = 1; });
+    });
+    return Object.keys(subs);
+  }
+
+  function buildItems() {
+    var scope = scopeStores(), start = state.start, end = state.end;
+    var rows = M.itemAgg(scope, start, end, { cat: state.itemCat, meal: state.itemMeal }).rows;
+    var total = rows.reduce(function (a, b) { return a + b.amount; }, 0);
+    var qty = rows.reduce(function (a, b) { return a + b.qty; }, 0);
+    var setAmt = rows.filter(function (r) { return r.cat === '套餐'; }).reduce(function (a, b) { return a + b.amount; }, 0);
+    var top1 = rows[0];
+
+    var cats = itemCatOptions(scope);
+    var filterBar =
+      '<div class="item-filters">' +
+      '<span class="lbl">分类</span>' +
+      '<select class="mini-select" data-filter="itemCat">' +
+        '<option value="ALL">全部</option>' +
+        cats.map(function (c) { return '<option value="' + c + '"' + (state.itemCat === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
+      '</select>' +
+      '<span class="lbl" style="margin-left:6px">餐段</span>' +
+      '<select class="mini-select" data-filter="itemMeal">' +
+        ['ALL', '午市', '晚市'].map(function (m) { return '<option value="' + m + '"' + (state.itemMeal === m ? ' selected' : '') + '>' + (m === 'ALL' ? '全部' : m) + '</option>'; }).join('') +
+      '</select>' +
+      '<span style="font-size:11px;color:#9aa3b2;margin-left:6px">餐段筛选仅对套餐生效（拉蒂娜分午市/晚市、成人/儿童）</span>' +
+      '</div>';
+
+    var kpis = '<div class="grid g4">' +
+      kpi({ label: '菜品销售额', value: fmtMoney(total), yoyShow: false, momShow: false, note: '口径：按商品拆分，不含外卖平台费' }) +
+      kpi({ label: '销量', value: fmtNum(qty), unit: '份', yoyShow: false, momShow: false }) +
+      kpi({ label: '在售 SKU', value: fmtNum(rows.length), unit: '个', yoyShow: false, momShow: false }) +
+      kpi({ label: '套餐销售额占比', value: fmtPct(M.ratio(setAmt, total)), yoyShow: false, momShow: false, note: '拉蒂娜套餐分传统/经典/豪华/甄选' }) +
+      '</div>';
+
+    var topTbl = tbl([
+      { t: '排名', align: 'c', k: 'rank' },
+      { t: '商品 / 套餐', render: function (r) { return '<b>' + r.name + '</b>' + (r.brand === 'LATINA' && r.meal ? '<span class="muted" style="font-size:10.5px"> ' + r.meal + '·' + r.aud + '</span>' : ''); } },
+      { t: '品牌', render: function (r) { return WD.BRAND_MAP[r.brand].name; } },
+      { t: '分类', render: function (r) { return r.sub; } },
+      { t: '单价', align: 'r', render: function (r) { return r.price; } },
+      { t: '销量', align: 'r', render: function (r) { return fmtNum(r.qty); } },
+      { t: '销售额', align: 'r', render: function (r) { return fmtYuan(r.amount); } },
+      { t: '占比', align: 'r', render: function (r) { return r.share == null ? '—' : fmtPct(r.share); } },
+      { t: '同比', align: 'r', render: function (r) { return deltaHtml(r.yoy); } }
+    ], rows.slice(0, 15));
+
+    var med = rows.length ? rows.slice().sort(function (a, b) { return a.amount - b.amount; })[Math.floor(rows.length / 2)].amount : 0;
+    var quad = { 畅销增长: [], 畅销下滑: [], 滞销增长: [], 滞销下滑: [] };
+    rows.forEach(function (r) {
+      var big = r.amount >= med;
+      var up = (r.yoy || 0) >= 0;
+      var k = big ? (up ? '畅销增长' : '畅销下滑') : (up ? '滞销增长' : '滞销下滑');
+      quad[k].push(r);
+    });
+    var quadHtml = '<div class="grid g2">' + Object.keys(quad).map(function (k) {
+      var list = quad[k].slice(0, 5);
+      return '<div style="border:1px solid var(--line-2);border-radius:9px;padding:9px 11px">' +
+        '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:12px">' + k + '</b>' +
+        '<span class="muted" style="font-size:11px">' + quad[k].length + ' 个</span></div>' +
+        (list.length ? list.map(function (r) { return '<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:2px 0"><span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + r.name + '</span><span>' + fmtMoney(r.amount) + '</span></div>'; }).join('') : '<div class="muted" style="font-size:11.5px">—</div>') +
+        '</div>';
+    }).join('') + '</div>';
+
+    /* 拉蒂娜豪华套餐调价对比 */
+    var latStores = scope.filter(function (s) { return s.brand === 'LATINA'; });
+    var priceHtml = '';
+    if (latStores.length) {
+      var pre = M.itemAgg(latStores, '2026-10-01', '2026-10-31', { cat: '豪华' });
+      var post = M.itemAgg(latStores, '2026-11-01', '2026-11-30', { cat: '豪华' });
+      var preQty = pre.rows.reduce(function (a, b) { return a + b.qty; }, 0);
+      var postQty = post.rows.reduce(function (a, b) { return a + b.qty; }, 0);
+      var preAmt = pre.rows.reduce(function (a, b) { return a + b.amount; }, 0);
+      var postAmt = post.rows.reduce(function (a, b) { return a + b.amount; }, 0);
+      priceHtml = card('拉蒂娜豪华套餐 · 调价前后对比', tbl([
+        { t: '指标', render: function (r) { return r.k; } },
+        { t: '调价前（10/01–10/31）', align: 'r', render: function (r) { return r.pre; } },
+        { t: '调价后（11/01–11/30）', align: 'r', render: function (r) { return r.post; } },
+        { t: '变化', align: 'r', render: function (r) { return r.chg; } }
+      ], [
+        { k: '销量（份）', pre: fmtNum(preQty), post: fmtNum(postQty), chg: deltaHtml(delta(postQty, preQty)) },
+        { k: '销售额', pre: fmtYuan(preAmt), post: fmtYuan(postAmt), chg: deltaHtml(delta(postAmt, preAmt)) },
+        { k: '单均（元/份）', pre: preQty ? (preAmt / preQty).toFixed(1) : '—', post: postQty ? (postAmt / postQty).toFixed(1) : '—', chg: deltaHtml(delta(postAmt / postQty, preAmt / preQty)) }
+      ]), { hint: '等长自然月窗口，未剔除季节因素' });
+    }
+
+    var html = filterBar + kpis +
+      '<div class="grid g23 mt12">' +
+        card('商品 / 套餐排行', topTbl, { hint: '按销售额排名', right: '<button class="link" data-act="detail" data-detail="itemDetail">商品明细</button>' }) +
+        card('畅销 / 滞销识别', quadHtml, { hint: '以本期销售额中位数为界 × 同比方向' }) +
+      '</div>' +
+      (priceHtml ? '<div class="mt12">' + priceHtml + '</div>' : '');
+
+    return { html: html, draw: function () {} };
+  }
+
+  /* ---------- 会员 ---------- */
+  function buildMember() {
+    var scope = scopeStores(), start = state.start, end = state.end;
+    var ma = M.memberAgg(scope, start, end);
+    var ka = M.keyAccountAgg(scope, start, end);
+    var kaShare = M.ratio(ka.total, ma.txnAmount);
+    var trend = M.memberTrend(scope, end.slice(0, 7), 12);
+    var role = ROLES[state.role];
+
+    var cmp = M.compare(scope, start, end);
+    var yoyNew = delta(cmp.cur.member.newMembers, cmp.prev.member.newMembers);
+
+    var kpis = '<div class="grid g6">' +
+      kpi({ label: '新增会员', value: fmtNum(ma.newMembers), unit: '人', yoy: yoyNew, momShow: false }) +
+      kpi({ label: '期末会员数', value: fmtNum(ma.endMembers), unit: '人', yoyShow: false, momShow: false, note: '演示累计口径' }) +
+      kpi({ label: '活跃会员', value: fmtNum(ma.active), unit: '人', yoyShow: false, momShow: false }) +
+      kpi({ label: '复购会员', value: fmtNum(ma.repeat), unit: '人', yoyShow: false, momShow: false }) +
+      kpi({ label: '会员消费金额', value: fmtMoney(ma.txnAmount), yoyShow: false, momShow: false }) +
+      kpi({ label: '重点账户消费占比', value: kaShare == null ? '—' : fmtPct(kaShare), yoyShow: false, momShow: false, tag: chip('finance', '明细限权') }) +
+      '</div>';
+
+    var levelKeys = ['黑金', '金卡', '银卡', '普通'];
+    var levelColors = { '黑金': '#111827', '金卡': '#B45309', '银卡': '#6b7280', '普通': '#c7ccd6' };
+    var levelTotal = 0;
+    levelKeys.forEach(function (k) { levelTotal += (ma.level[k] || 0); });
+    var levelHtml = levelKeys.map(function (k) {
+      var v = ma.level[k] || 0;
+      var p = levelTotal > 0 ? v / levelTotal : 0;
+      return '<div class="meter"><span class="nm">' + k + '</span><span class="bar"><i style="width:' + (p * 100).toFixed(1) + '%;background:' + levelColors[k] + '"></i></span><span class="val">' + fmtPct(p) + '</span></div>';
+    }).join('');
+
+    var kaRows = ka.rows.map(function (r) { return {
+      mid: r.mid, storeName: r.storeName, brand: WD.BRAND_MAP[r.brand].name,
+      visits: r.visits, amount: r.amount, share: M.ratio(r.amount, ma.txnAmount), sets: r.sets
+    }; });
+
+    var kaHtml;
+    if (role.sensitive) {
+      kaHtml = tbl([
+        { t: '会员（脱敏 ID）', render: function (r) { return '<b>' + r.mid + '</b>'; } },
+        { t: '门店', render: function (r) { return r.storeName; } },
+        { t: '品牌', render: function (r) { return r.brand; } },
+        { t: '消费次数', align: 'r', render: function (r) { return fmtNum(r.visits); } },
+        { t: '消费金额', align: 'r', render: function (r) { return fmtYuan(r.amount); } },
+        { t: '占会员消费', align: 'r', render: function (r) { return fmtPct(r.share); } },
+        { t: '套餐数量', align: 'r', render: function (r) { return fmtNum(r.sets); } }
+      ], kaRows, {}) + '<div style="margin-top:8px;font-size:11px;color:#9aa3b2">明细仅市场部授权角色可见；导出需审批，文件带水印与口径版本。</div>';
+    } else {
+      kaHtml = notice('warn', '<div><b>权限提示</b>：当前角色（' + role.name + '）仅可查看重点账户的汇总占比，明细需申请授权。切换右上角角色到“市场部”可查看脱敏明细。</div>');
+    }
+
+    var html = kpis +
+      '<div class="grid g23 mt12">' +
+        card('新增会员趋势（近 12 个月）', '<div id="chMem"></div>', { hint: '人 · 支持月度同比' }) +
+        card('会员等级结构', levelHtml, { hint: '按等级会员数占比（演示口径）' }) +
+      '</div>' +
+      '<div class="mt12">' + card('重点账户（原“黄牛”账户）',
+        '<div class="stat-strip">' +
+          '<div class="s"><div class="l">重点账户数</div><div class="v">' + ka.rows.length + ' 个</div></div>' +
+          '<div class="s"><div class="l">合计消费</div><div class="v">' + fmtMoney(ka.total) + '</div></div>' +
+          '<div class="s"><div class="l">占会员消费</div><div class="v">' + (kaShare == null ? '—' : fmtPct(kaShare)) + '</div></div>' +
+        '</div>' + kaHtml, {
+        hint: '按会员 ID 去重，默认脱敏；' + (kaShare == null ? '' : '占会员总消费 ' + fmtPct(kaShare)),
+        right: '<button class="link" data-act="detail" data-detail="keyAccount">重点账户明细</button>' +
+               '<button class="link" data-act="detail" data-detail="memberDetail" style="margin-left:10px">会员消费明细</button>'
+      }) + '</div>';
+
+    function draw() {
+      Chart.bars($('#chMem'), {
+        labels: trend.map(function (t) { return t.ym.slice(2); }),
+        series: [{ name: '新增会员', color: '#1f5fbf', data: trend.map(function (t) { return t.newMembers; }) }],
+        fmtY: function (v) { return fmtNum(v); }, fmtTip: function (v) { return fmtNum(v) + ' 人'; }
+      });
+    }
+    return { html: html, draw: draw };
+  }
+
+  /* ---------- 外卖与毛利 ---------- */
+  function buildDelivery() {
+    var scope = scopeStores(), start = state.start, end = state.end;
+    var platform = state.platform;
+    var cur = M.agg(scope, start, end, { platform: platform });
+    var pr = M.prevRange(start, end);
+    var prev = M.agg(scope, pr.start, pr.end, { platform: platform });
+    var cmp = M.compare(scope, start, end, { platform: platform });
+    var role = ROLES[state.role];
+    var d = cur.delivery;
+    var noDelivery = d.rev === 0;
+
+    var kpis = '<div class="grid g4">' +
+      kpi({ label: '外卖营业额', value: noDelivery ? '不适用' : fmtMoney(d.rev), yoy: noDelivery ? null : delta(cmp.cur.delivery.rev, cmp.prev.delivery.rev), mom: noDelivery ? null : delta(d.rev, prev.delivery.rev) }) +
+      kpi({ label: '有效单量', value: noDelivery ? '—' : fmtNum(d.orders), yoy: noDelivery ? null : delta(cmp.cur.delivery.orders, cmp.prev.delivery.orders), mom: noDelivery ? null : delta(d.orders, prev.delivery.orders) }) +
+      kpi({ label: '单均金额', value: cur.ratio.deliveryTicket == null ? '—' : cur.ratio.deliveryTicket.toFixed(1), unit: '元', yoy: null, mom: null, note: noDelivery ? '无有效单量' : '' }) +
+      kpi({ label: '外卖营收占比', value: noDelivery ? '不适用' : fmtPct(cur.ratio.deliveryShare), yoy: null, mom: null, note: '分母＝堂食实收＋外卖营业额' }) +
+      '</div>' +
+      '<div class="grid g4 mt12">' +
+      kpi({ label: '净销售额', value: noDelivery ? '—' : fmtMoney(d.netSales), yoyShow: false, momShow: false, tag: chip('finance', '待财务确认') }) +
+      kpi({ label: '毛利率', value: noDelivery ? '—' : (cur.ratio.grossMargin == null ? '—' : fmtPct(cur.ratio.grossMargin)), yoyShow: false, momShow: false, note: '覆盖订单口径' }) +
+      kpi({ label: '扣费后贡献率', value: noDelivery ? '—' : (cur.ratio.contribRate == null ? '—' : fmtPct(cur.ratio.contribRate)), yoyShow: false, momShow: false, note: '已结算订单口径' }) +
+      kpi({ label: '成本覆盖率', value: noDelivery ? '—' : fmtPct(cur.ratio.costCoverage), yoyShow: false, momShow: false, note: cur.flags.lowCostStores.length ? '有门店待补' : '全部覆盖' }) +
+      '</div>';
+
+    var platRows = Object.keys(d.byPlatform).map(function (pid) {
+      var p = d.byPlatform[pid];
+      return {
+        name: WD.PMAP[pid].name, rev: p.rev, orders: p.orders,
+        ticket: M.ratio(p.rev, p.orders), comm: p.comm, ship: p.ship,
+        net: p.netCov, gross: p.gross, margin: M.ratio(p.gross, p.netCov),
+        contrib: p.contrib, contribRate: M.ratio(p.contrib, p.netSettled),
+        coverage: M.ratio(p.ordersCov, p.orders)
+      };
+    }).sort(function (a, b) { return b.rev - a.rev; });
+
+    var platTbl = tbl([
+      { t: '平台', render: function (r) { return '<b>' + r.name + '</b>'; } },
+      { t: '营业额', align: 'r', render: function (r) { return fmtYuan(r.rev); } },
+      { t: '单量', align: 'r', render: function (r) { return fmtNum(r.orders); } },
+      { t: '单均', align: 'r', render: function (r) { return r.ticket == null ? '—' : r.ticket.toFixed(1); } },
+      { t: '平台佣金', align: 'r', render: function (r) { return role.cost ? fmtYuan(r.comm) : '<span class="muted">无权限</span>'; } },
+      { t: '商家配送费', align: 'r', render: function (r) { return role.cost ? fmtYuan(r.ship) : '<span class="muted">无权限</span>'; } },
+      { t: '毛利率', align: 'r', render: function (r) { return role.cost ? (r.margin == null ? '—' : fmtPct(r.margin)) : '<span class="muted">无权限</span>'; } },
+      { t: '贡献率', align: 'r', render: function (r) { return role.cost ? (r.contribRate == null ? '—' : fmtPct(r.contribRate)) : '<span class="muted">无权限</span>'; } },
+      { t: '成本覆盖', align: 'r', render: function (r) { return fmtPct(r.coverage) + (r.coverage != null && r.coverage < 0.9 ? ' ' + chip('pending', '待补') : ''); } }
+    ], platRows, {});
+
+    var groups = M.aggByBrand(scope, start, end, { platform: platform }).filter(function (g) { return g.agg.delivery.rev > 0; });
+    var costSeries = [
+      { name: '食材成本', color: '#B45309', data: groups.map(function (g) { return g.agg.delivery.food; }) },
+      { name: '包装费', color: '#0F766E', data: groups.map(function (g) { return g.agg.delivery.pack; }) },
+      { name: '平台佣金', color: '#1f5fbf', data: groups.map(function (g) { return g.agg.delivery.comm; }) },
+      { name: '商家配送费', color: '#7C3AED', data: groups.map(function (g) { return g.agg.delivery.ship; }) }
+    ];
+
+    var storeRows = M.aggByStore(scope, start, end, { platform: platform }).map(function (a) {
+      var st = WD.STORE_MAP[a.storeIds[0]];
+      var status = M.storeStatus(st, start, end);
+      if (!st.delivery.length) status = { key: 'na', label: '不适用' };
+      else if (a.delivery.rev === 0) status = { key: 'na', label: '不适用' };
+      else if (a.ratio.costCoverage != null && a.ratio.costCoverage < 0.9) status = { key: 'pending', label: '成本待补' };
+      else if (st.settleMissing && st.settleMissing.length) status = { key: 'pending', label: '结算待补' };
+      return {
+        id: st.id, name: st.name, rev: a.delivery.rev, orders: a.delivery.orders,
+        ticket: a.ratio.deliveryTicket, share: a.ratio.deliveryShare,
+        net: a.delivery.netCov, margin: a.ratio.grossMargin,
+        contribRate: a.ratio.contribRate, coverage: a.ratio.costCoverage, status: status
+      };
+    }).sort(function (a, b) { return b.rev - a.rev; });
+
+    var storeTbl = tbl([
+      { t: '门店', render: function (r) { return '<b>' + r.name + '</b>'; } },
+      { t: '外卖营业额', align: 'r', render: function (r) { return r.rev === 0 ? '不适用' : fmtYuan(r.rev); } },
+      { t: '单量', align: 'r', render: function (r) { return r.orders === 0 ? '—' : fmtNum(r.orders); } },
+      { t: '单均', align: 'r', render: function (r) { return r.ticket == null ? '—' : r.ticket.toFixed(1); } },
+      { t: '营收占比', align: 'r', render: function (r) { return r.share == null ? '—' : fmtPct(r.share); } },
+      { t: '净销售额', align: 'r', render: function (r) { return role.cost ? (r.net ? fmtYuan(r.net) : '—') : '<span class="muted">无权限</span>'; } },
+      { t: '毛利率', align: 'r', render: function (r) { return role.cost ? (r.margin == null ? '—' : fmtPct(r.margin)) : '<span class="muted">无权限</span>'; } },
+      { t: '贡献率', align: 'r', render: function (r) { return role.cost ? (r.contribRate == null ? '—' : fmtPct(r.contribRate)) : '<span class="muted">无权限</span>'; } },
+      { t: '状态', align: 'c', render: function (r) { return storeChip(r.status.key, r.status.label); } }
+    ], storeRows, { clickable: true, rowAttrs: function (r) { return 'data-act="drill-store" data-store="' + r.id + '"'; } });
+
+    var html = kpis;
+    if (!role.cost) {
+      html += '<div class="mt12">' + notice('warn', '<div><b>权限提示</b>：当前角色（' + role.name + '）无成本与费用查看权限，净销售额、毛利率、贡献率显示为“无权限”。</div>') + '</div>';
+    }
+    html += '<div class="grid g23 mt12">' +
+        card('平台对比', platTbl, { hint: '佣金、配送费取结算明细；缺失则“待补”' }) +
+        card('毛利与覆盖率趋势（近 6 个月）', '<div id="chMargin"></div>', { hint: '毛利率按覆盖订单口径重算' }) +
+      '</div>' +
+      '<div class="grid g2 mt12">' +
+        card('成本构成（按品牌）', '<div id="chCost"></div>' +
+          '<div class="legend" style="margin-top:8px">' +
+          '<span><i style="background:#B45309"></i>食材成本</span>' +
+          '<span><i style="background:#0F766E"></i>包装费</span>' +
+          '<span><i style="background:#1f5fbf"></i>平台佣金</span>' +
+          '<span><i style="background:#7C3AED"></i>商家配送费</span>' +
+          '</div>', {
+          hint: '元 · 食材＋包装＋佣金＋配送费',
+          right: '<button class="link" data-act="detail" data-detail="deliveryCost">成本明细</button>'
+        }) +
+        card('门店外卖表现', storeTbl, {
+          hint: '未开通显示“不适用”，缺成本显示“待补”',
+          right: '<button class="link" data-act="detail" data-detail="deliveryOrder">订单明细</button>'
+        }) +
+      '</div>';
+
+    function draw() {
+      var trend = M.deliveryTrend(scope, end.slice(0, 7), 6, platform);
+      Chart.line($('#chMargin'), {
+        labels: trend.map(function (t) { return t.ym.slice(2); }),
+        series: [
+          { name: '毛利率', color: '#1f5fbf', data: trend.map(function (t) { return t.margin == null ? null : t.margin * 100; }) },
+          { name: '成本覆盖率', color: '#B45309', data: trend.map(function (t) { return t.coverage == null ? null : t.coverage * 100; }) }
+        ],
+        fmtY: function (v) { return v.toFixed(0) + '%'; }, fmtTip: function (v) { return v.toFixed(1) + '%'; }
+      });
+      Chart.bars($('#chCost'), {
+        labels: groups.map(function (g) { return g.brand.name; }),
+        series: costSeries, stacked: true,
+        fmtY: function (v) { return fmtMoney(v); }, fmtTip: function (v) { return fmtYuan(v) + ' 元'; }
+      });
+    }
+    return { html: html, draw: draw };
+  }
+
+  /* ---------- 营销与口碑 ---------- */
+  function buildMarket() {
+    var scope = scopeStores(), start = state.start, end = state.end;
+    var rv = M.reviewAgg(scope, start, end);
+    var brands = {};
+    scope.forEach(function (s) { brands[s.brand] = 1; });
+    var acts = WD.ACTIVITIES.filter(function (a) { return brands[a.brand]; });
+    var wx = M.wechatTrend(Object.keys(brands), WD.SNAPSHOT_YM, 6);
+    var wxNet = wx.reduce(function (a, b) { return a + b.net; }, 0);
+
+    /* 活动前后等长、星期结构可比 */
+    var actRows = acts.map(function (a) {
+      if (a.start > end) return null;
+      var effEnd = a.end > end ? end : a.end;
+      var len = WD.dayDiff(a.start, effEnd) + 1;
+      var preEnd = WD.addDays(a.start, -1);
+      var preStart = WD.addDays(preEnd, -(len - 1));
+      var sts = scope.filter(function (s) { return s.brand === a.brand; });
+      if (!sts.length) return null;
+      var during = M.agg(sts, a.start, effEnd);
+      var before = M.agg(sts, preStart, preEnd);
+      return {
+        id: a.id, name: a.name, brand: WD.BRAND_MAP[a.brand].name,
+        period: a.start + '~' + effEnd + (effEnd !== a.end ? '（截至今）' : ''),
+        channel: a.channel, bear: a.bear,
+        netChg: delta(during.core.net, before.core.net),
+        guestChg: delta(during.core.guests, before.core.guests),
+        discChg: delta(during.core.disc, before.core.disc)
+      };
+    }).filter(Boolean);
+
+    var actTbl = tbl([
+      { t: '活动', render: function (r) { return '<b>' + r.name + '</b>'; } },
+      { t: '品牌', render: function (r) { return r.brand; } },
+      { t: '档期', render: function (r) { return r.period; } },
+      { t: '渠道', render: function (r) { return r.channel; } },
+      { t: '补贴承担', render: function (r) { return r.bear; } },
+      { t: '实收变化', align: 'r', render: function (r) { return deltaHtml(r.netChg); } },
+      { t: '客流变化', align: 'r', render: function (r) { return deltaHtml(r.guestChg); } },
+      { t: '商家优惠变化', align: 'r', render: function (r) { return deltaHtml(r.discChg); } }
+    ], actRows, {});
+
+    var kpis = '<div class="grid g4">' +
+      kpi({ label: '在档活动', value: fmtNum(actRows.length), unit: '个', yoyShow: false, momShow: false, note: '按品牌与档期筛选' }) +
+      kpi({ label: '平均星级', value: rv.rating == null ? '—' : rv.rating.toFixed(2), yoyShow: false, momShow: false, note: '月度快照加权' }) +
+      kpi({ label: '差评率（1–3.5 星）', value: fmtPct(rv.badRate), yoyShow: false, momShow: false, note: '评价 ' + fmtNum(rv.reviews) + ' 条' }) +
+      kpi({ label: '公众号净增', value: fmtNum(wxNet), unit: '人', yoyShow: false, momShow: false, note: '近 6 个月' }) +
+      '</div>' +
+      '<div class="grid g4 mt12">' +
+      kpi({ label: '累计收藏', value: fmtNum(rv.collect), yoyShow: false, momShow: false, note: '取最新快照' }) +
+      kpi({ label: '累计打卡', value: fmtNum(rv.checkin), yoyShow: false, momShow: false, note: '取最新快照' }) +
+      kpi({ label: '差评条数', value: fmtNum(rv.bad), unit: '条', yoyShow: false, momShow: false }) +
+      kpi({ label: '快照时间', value: '11-30', yoyShow: false, momShow: false, note: '月度快照，非实时' }) +
+      '</div>';
+
+    var themeKeys = Object.keys(rv.themes).sort(function (a, b) { return rv.themes[b] - rv.themes[a]; });
+    var themeMax = themeKeys.length ? rv.themes[themeKeys[0]] : 1;
+    var themeHtml = themeKeys.map(function (k) {
+      var v = rv.themes[k];
+      return '<div class="meter"><span class="nm">' + k + '</span><span class="bar"><i style="width:' + (v / themeMax * 100).toFixed(1) + '%;background:#c0392b"></i></span><span class="val">' + fmtNum(v) + ' 条</span></div>';
+    }).join('');
+
+    var dimHtml = Object.keys(rv.dims).map(function (k) {
+      var v = rv.dims[k];
+      return '<div class="meter"><span class="nm">' + k + '</span><span class="bar"><i style="width:' + ((v - 3.5) / 1.5 * 100).toFixed(1) + '%;background:#0F766E"></i></span><span class="val">' + (v == null ? '—' : v.toFixed(2)) + '</span></div>';
+    }).join('');
+
+    var badTop = rv.storeRows.slice().sort(function (a, b) { return (b.badRate || 0) - (a.badRate || 0); }).slice(0, 3);
+    var badTopHtml = '<div style="margin-top:12px;border-top:1px dashed var(--line-2);padding-top:9px">' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">差评率最高的 3 家门店</div>' +
+      badTop.map(function (r) {
+        return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:11.5px;padding:3px 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + r.name + '</span><span style="color:var(--muted);white-space:nowrap">' + fmtPct(r.badRate) + ' · ' + fmtNum(r.reviews) + ' 条</span></div>';
+      }).join('') + '</div>';
+
+    var html = kpis +
+      '<div class="grid g23 mt12">' +
+        card('活动档期效果（活动期 vs 之前等长同星期窗口）', actTbl, {
+          hint: '仅比较等长且星期结构可比的周期',
+          right: '<button class="link" data-act="detail" data-detail="activity">活动台账</button>'
+        }) +
+        card('评分分项', dimHtml + badTopHtml + '<div style="margin-top:10px;font-size:11px;color:#9aa3b2">星级与分项取大众点评月度快照</div>', { hint: '满分 5 分' }) +
+      '</div>' +
+      '<div class="grid g3 mt12">' +
+        card('差评主题分布', themeHtml, { hint: 'AI 归纳，待人工复核', right: '<button class="link" data-act="detail" data-detail="review">评价明细</button>' }) +
+        card('公众号净增（近 6 个月）', '<div id="chWx"></div>', { hint: '人' }) +
+        card('门店口碑', tbl([
+          { t: '门店', render: function (r) { return r.name; } },
+          { t: '星级', align: 'r', render: function (r) { return r.rating == null ? '—' : r.rating.toFixed(2); } },
+          { t: '评价量', align: 'r', render: function (r) { return fmtNum(r.reviews); } },
+          { t: '差评率', align: 'r', render: function (r) { return fmtPct(r.badRate); } }
+        ], rv.storeRows.slice().sort(function (a, b) { return (a.rating || 9) - (b.rating || 9); }).slice(0, 8)), { hint: '按星级升序' }) +
+      '</div>';
+
+    function draw() {
+      Chart.bars($('#chWx'), {
+        labels: wx.map(function (t) { return t.ym.slice(2); }),
+        series: [{ name: '净增', color: '#1f5fbf', data: wx.map(function (t) { return t.net; }) }],
+        fmtY: function (v) { return fmtNum(v); }, fmtTip: function (v) { return fmtNum(v) + ' 人'; }
+      });
+    }
+    return { html: html, draw: draw };
+  }
+
+  /* ---------- 明细抽屉 ---------- */
+  var DETAIL_META = {
+    storeDaily: { title: '门店日报明细' },
+    discountDetail: { title: '优惠分类明细' },
+    itemDetail: { title: '商品销售明细' },
+    memberDetail: { title: '会员消费明细（脱敏）', sensitive: true },
+    keyAccount: { title: '重点账户明细（脱敏）', sensitive: true },
+    deliveryOrder: { title: '外卖订单 / 平台明细' },
+    deliveryCost: { title: '外卖成本与费用明细' },
+    activity: { title: '活动档期台账' },
+    review: { title: '门店评价快照明细' }
+  };
+
+  function buildDetail(key) {
+    var scope = scopeStores(), start = state.start, end = state.end;
+    var role = ROLES[state.role];
+    var meta = DETAIL_META[key] || { title: '明细' };
+    var cols = [], rows = [], note = '';
+
+    if (key === 'storeDaily') {
+      var days = WD.listDates(start, end);
+      days.forEach(function (ds) {
+        scope.forEach(function (st) {
+          var d = WD.dayData(st.id, ds);
+          var statusLabel = d.status === 'ok' ? '正常' : d.status === 'missing' ? '缺失' : d.status === 'closed' ? '闭店' : '未开业';
+          rows.push({
+            date: ds, store: st.name, rev: d.rev, disc: d.disc, net: d.net,
+            guests: d.guests, orders: d.orders,
+            ticket: d.status === 'ok' ? M.ratio(d.net, d.guests) : null,
+            discRate: d.status === 'ok' ? M.ratio(d.disc, d.rev) : null,
+            status: statusLabel, level: d.status === 'ok' ? 'ok' : (d.status === 'missing' ? 'missing' : 'closed')
+          });
+        });
+      });
+      cols = [
+        { t: '日期', k: 'date' }, { t: '门店', k: 'store' },
+        { t: '流水', align: 'r', render: function (r) { return r.rev ? fmtYuan(r.rev) : '—'; } },
+        { t: '优惠', align: 'r', render: function (r) { return r.disc ? fmtYuan(r.disc) : '—'; } },
+        { t: '实收', align: 'r', render: function (r) { return r.net ? fmtYuan(r.net) : '—'; } },
+        { t: '客流', align: 'r', render: function (r) { return r.guests ? fmtNum(r.guests) : '—'; } },
+        { t: '订单', align: 'r', render: function (r) { return r.orders ? fmtNum(r.orders) : '—'; } },
+        { t: '人均', align: 'r', render: function (r) { return r.ticket == null ? '—' : r.ticket.toFixed(1); } },
+        { t: '折扣率', align: 'r', render: function (r) { return r.discRate == null ? '—' : fmtPct(r.discRate); } },
+        { t: '状态', align: 'c', render: function (r) { return storeChip(r.level, r.status); } }
+      ];
+      note = '门店日报为最细核对粒度；缺失/闭店记录保留行但不补 0。';
+    }
+
+    if (key === 'discountDetail') {
+      var a = M.agg(scope, start, end);
+      var keys = Object.keys(a.discMix);
+      keys.forEach(function (k) {
+        rows.push({ item: k, amount: a.discMix[k], share: M.ratio(a.discMix[k], a.core.disc) });
+      });
+      var mismatchStores = scope.filter(function (s) { return s.splitMismatch && s.splitMismatch.some(function (d) { return d >= start && d <= end; }); });
+      cols = [
+        { t: '优惠分类', k: 'item' },
+        { t: '优惠金额', align: 'r', render: function (r) { return fmtYuan(r.amount); } },
+        { t: '占优惠总额', align: 'r', render: function (r) { return fmtPct(r.share); } },
+        { t: '商家承担/补贴', align: 'r', render: function (r) { return r.item === '平台补贴' || r.item === '政府补贴' ? '单列（非商家承担）' : '商家承担'; } }
+      ];
+      note = '平台补贴与政府补贴单列，避免与商家实际承担金额混算；' + (mismatchStores.length ? '本期存在拆分不一致门店：' + mismatchStores.map(function (s) { return s.name; }).join('、') : '本期无拆分不一致');
+    }
+
+    if (key === 'itemDetail') {
+      var it = M.itemAgg(scope, start, end, { cat: state.itemCat, meal: state.itemMeal });
+      rows = it.rows.map(function (r) { return {
+        name: r.name, brand: WD.BRAND_MAP[r.brand].name, cat: r.cat, sub: r.sub,
+        price: r.price, qty: Math.round(r.qty), amount: r.amount, share: r.share, yoy: r.yoy
+      }; });
+      cols = [
+        { t: '商品 / 套餐', k: 'name' }, { t: '品牌', k: 'brand' }, { t: '分类', k: 'sub' },
+        { t: '单价', align: 'r', k: 'price' },
+        { t: '销量', align: 'r', render: function (r) { return fmtNum(r.qty); } },
+        { t: '销售额', align: 'r', render: function (r) { return fmtYuan(r.amount); } },
+        { t: '占比', align: 'r', render: function (r) { return fmtPct(r.share); } },
+        { t: '同比', align: 'r', render: function (r) { return deltaHtml(r.yoy); } }
+      ];
+      note = '商品分类按商品编码维护，含生效日期；调价后分类与价格按生效日期取版本。';
+    }
+
+    if (key === 'memberDetail') {
+      var months = WD.monthsBetween(start.slice(0, 7), end.slice(0, 7));
+      months.forEach(function (ym) {
+        scope.forEach(function (st) {
+          var mm = WD.memberMonth(st, ym, start, end);
+          rows.push({ store: st.name, ym: ym, newMembers: mm.newMembers, active: mm.active, repeat: mm.repeat, amount: mm.txnAmount, stored: mm.stored });
+        });
+      });
+      cols = [
+        { t: '门店', k: 'store' }, { t: '月份', k: 'ym' },
+        { t: '新增', align: 'r', render: function (r) { return fmtNum(r.newMembers); } },
+        { t: '活跃', align: 'r', render: function (r) { return fmtNum(r.active); } },
+        { t: '复购', align: 'r', render: function (r) { return fmtNum(r.repeat); } },
+        { t: '消费金额', align: 'r', render: function (r) { return fmtYuan(r.amount); } },
+        { t: '储值', align: 'r', render: function (r) { return fmtYuan(r.stored); } }
+      ];
+      note = '会员明细按门店与月度汇总展示，个人账户明细需单独授权。';
+    }
+
+    if (key === 'keyAccount') {
+      var ka = M.keyAccountAgg(scope, start, end);
+      var ma = M.memberAgg(scope, start, end);
+      rows = ka.rows.map(function (r) {
+        return { mid: r.mid, store: r.storeName, brand: WD.BRAND_MAP[r.brand].name, visits: r.visits, amount: r.amount, share: M.ratio(r.amount, ma.txnAmount), sets: r.sets };
+      });
+      cols = [
+        { t: '会员（脱敏 ID）', k: 'mid' }, { t: '门店', k: 'store' }, { t: '品牌', k: 'brand' },
+        { t: '消费次数', align: 'r', k: 'visits' },
+        { t: '消费金额', align: 'r', render: function (r) { return fmtYuan(r.amount); } },
+        { t: '占会员消费', align: 'r', render: function (r) { return fmtPct(r.share); } },
+        { t: '套餐数量', align: 'r', k: 'sets' }
+      ];
+      note = '默认脱敏 ID；仅市场部授权角色可见，导出需审批并留痕。';
+    }
+
+    if (key === 'deliveryOrder') {
+      WD.listDates(start, end).forEach(function (ds) {
+        scope.forEach(function (st) {
+          var d = WD.dayData(st.id, ds);
+          if (!d.del) return;
+          d.del.plats.forEach(function (p) {
+            if (state.platform !== 'ALL' && p.pid !== state.platform) return;
+            rows.push({
+              date: ds, store: st.name, platform: WD.PMAP[p.pid].name,
+              rev: p.rev, orders: p.orders, ticket: M.ratio(p.rev, p.orders),
+              discount: p.mDisc, subsidy: p.subsidy, refund: p.refund,
+              net: p.netSales, status: p.settleMissing ? '结算待补' : '正常', level: p.settleMissing ? 'pending' : 'ok'
+            });
+          });
+        });
+      });
+      cols = [
+        { t: '日期', k: 'date' }, { t: '门店', k: 'store' }, { t: '平台', k: 'platform' },
+        { t: '营业额', align: 'r', render: function (r) { return fmtYuan(r.rev); } },
+        { t: '单量', align: 'r', render: function (r) { return fmtNum(r.orders); } },
+        { t: '单均', align: 'r', render: function (r) { return r.ticket == null ? '—' : r.ticket.toFixed(1); } },
+        { t: '商家优惠', align: 'r', render: function (r) { return fmtYuan(r.discount); } },
+        { t: '平台补贴', align: 'r', render: function (r) { return fmtYuan(r.subsidy); } },
+        { t: '退款', align: 'r', render: function (r) { return fmtYuan(r.refund); } },
+        { t: '净销售额', align: 'r', render: function (r) { return fmtYuan(r.net); } },
+        { t: '状态', align: 'c', render: function (r) { return storeChip(r.level, r.status); } }
+      ];
+      note = '净销售额按订单核对商家优惠、退款与平台补贴，已入账金额不重复扣减；口径待财务确认。';
+    }
+
+    if (key === 'deliveryCost') {
+      var agg = M.agg(scope, start, end, { platform: state.platform });
+      scope.forEach(function (st) {
+        var a = M.agg([st], start, end, { platform: state.platform });
+        if (!a.delivery.rev) return;
+        rows.push({
+          store: st.name, rev: a.delivery.rev, net: a.delivery.netCov, coverage: a.ratio.costCoverage,
+          food: a.delivery.food, pack: a.delivery.pack, comm: a.delivery.comm, ship: a.delivery.ship,
+          gross: a.delivery.gross, margin: a.ratio.grossMargin, contrib: a.delivery.contrib,
+          contribRate: a.ratio.contribRate,
+          status: a.ratio.costCoverage != null && a.ratio.costCoverage < 0.9 ? '待补' : '正常',
+          level: a.ratio.costCoverage != null && a.ratio.costCoverage < 0.9 ? 'pending' : 'ok'
+        });
+      });
+      cols = [
+        { t: '门店', k: 'store' },
+        { t: '营业额', align: 'r', render: function (r) { return fmtYuan(r.rev); } },
+        { t: '净销售额(覆盖)', align: 'r', render: function (r) { return fmtYuan(r.net); } },
+        { t: '食材成本', align: 'r', render: function (r) { return fmtYuan(r.food); } },
+        { t: '包装费', align: 'r', render: function (r) { return fmtYuan(r.pack); } },
+        { t: '平台佣金', align: 'r', render: function (r) { return fmtYuan(r.comm); } },
+        { t: '商家配送费', align: 'r', render: function (r) { return fmtYuan(r.ship); } },
+        { t: '毛利额', align: 'r', render: function (r) { return fmtYuan(r.gross); } },
+        { t: '毛利率', align: 'r', render: function (r) { return fmtPct(r.margin); } },
+        { t: '贡献率', align: 'r', render: function (r) { return r.contribRate == null ? '待补' : fmtPct(r.contribRate); } },
+        { t: '成本覆盖', align: 'r', render: function (r) { return fmtPct(r.coverage); } },
+        { t: '状态', align: 'c', render: function (r) { return storeChip(r.level, r.status); } }
+      ];
+      note = '毛利额＝净销售额−食材成本−包装费；扣费后贡献额再扣平台佣金与商家承担配送费。成本口径待财务确认。';
+    }
+
+    if (key === 'activity') {
+      var brands2 = {};
+      scope.forEach(function (s) { brands2[s.brand] = 1; });
+      rows = WD.ACTIVITIES.filter(function (a) { return brands2[a.brand]; }).map(function (a) {
+        return { id: a.id, name: a.name, brand: WD.BRAND_MAP[a.brand].name, period: a.start + ' ~ ' + a.end, channel: a.channel, platform: a.platform ? WD.PMAP[a.platform].name : '全平台', bear: a.bear };
+      });
+      cols = [
+        { t: '活动编号', k: 'id' }, { t: '活动', k: 'name' }, { t: '品牌', k: 'brand' },
+        { t: '档期', k: 'period' }, { t: '渠道', k: 'channel' }, { t: '平台', k: 'platform' }, { t: '补贴承担', k: 'bear' }
+      ];
+      note = '活动档期由市场部补录，复盘窗口按等长且星期结构可比计算。';
+    }
+
+    if (key === 'review') {
+      var brands3 = {};
+      scope.forEach(function (s) { brands3[s.brand] = 1; });
+      var months2 = WD.monthsBetween(start.slice(0, 7), end.slice(0, 7)).filter(function (ym) { return ym <= WD.SNAPSHOT_YM; });
+      if (!months2.length) months2 = [WD.SNAPSHOT_YM];
+      months2.forEach(function (ym) {
+        scope.forEach(function (st) {
+          var r = WD.reviewMonth(st, ym);
+          rows.push({ store: st.name, ym: ym, rating: r.rating, reviews: r.reviews, bad: r.bad, badRate: r.badRate, theme: Object.keys(r.themes).sort(function (x, y) { return r.themes[y] - r.themes[x]; })[0] });
+        });
+      });
+      cols = [
+        { t: '门店', k: 'store' }, { t: '月份', k: 'ym' },
+        { t: '星级', align: 'r', render: function (r) { return r.rating.toFixed(2); } },
+        { t: '评价量', align: 'r', render: function (r) { return fmtNum(r.reviews); } },
+        { t: '差评数', align: 'r', render: function (r) { return fmtNum(r.bad); } },
+        { t: '差评率', align: 'r', render: function (r) { return fmtPct(r.badRate); } },
+        { t: '主要差评主题', k: 'theme' }
+      ];
+      note = '差评阈值为 1–3.5 星；主题为 AI 归纳结果，需人工复核。';
+    }
+
+    var limit = 200;
+    var shown = rows.slice(0, limit);
+    var metaNote = note + (rows.length > limit ? '（演示仅展示前 ' + limit + ' 行，共 ' + rows.length + ' 行）' : '');
+
+    var blocked = meta.sensitive && !role.sensitive;
+    return {
+      title: meta.title, cols: cols, rows: shown, allRows: rows,
+      note: metaNote, blocked: blocked, total: rows.length
+    };
+  }
+
+  function openDetail(key) {
+    var d = buildDetail(key);
+    if (d.blocked) {
+      $('#drawerBody').innerHTML = notice('warn', '<div><b>无权限</b>：当前角色（' + ROLES[state.role].name + '）不可查看该明细，请联系数据管理员申请授权。</div>');
+      lastDetail = null;
+    } else {
+      $('#drawerBody').innerHTML =
+        '<div class="panel-note">' + d.note + '</div>' +
+        tbl(d.cols, d.rows, {}) +
+        '<div class="panel-note" style="margin-top:10px">筛选：' + state.start + ' 至 ' + state.end + ' · ' + scopeText() + ' · 角色 ' + ROLES[state.role].name + '</div>';
+      lastDetail = { key: key, cols: d.cols.filter(function (c) { return c.k; }), rows: d.allRows, title: d.title };
+    }
+    $('#drawerTitle').textContent = d.title;
+    $('#drawer').classList.add('show');
+    $('#mask').classList.add('show');
+    $('#drawer').setAttribute('aria-hidden', 'false');
+  }
+
+  function closePanels() {
+    $('#drawer').classList.remove('show');
+    $('#aiPanel').classList.remove('show');
+    $('#drawer').setAttribute('aria-hidden', 'true');
+    $('#aiPanel').setAttribute('aria-hidden', 'true');
+    $('#mask').classList.remove('show');
+  }
+
+  function downloadCSV(name, cols, rows) {
+    var lines = [cols.map(function (c) { return '"' + c.t + '"'; }).join(',')];
+    rows.forEach(function (r) {
+      lines.push(cols.map(function (c) {
+        var v = r[c.k];
+        if (v == null) v = '';
+        return '"' + String(v).replace(/"/g, '""') + '"';
+      }).join(','));
+    });
+    var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+  }
+
+  function pct100(v) { return v == null ? '' : +(v * 100).toFixed(1); }
+
+  /* 当前页面汇总表导出（与页面筛选一致） */
+  function buildPageExport() {
+    var scope = scopeStores(), start = state.start, end = state.end;
+    var role = ROLES[state.role];
+    var titleMap = { home: '首页经营总览', sales: '经营与折扣', items: '菜品与套餐', member: '会员', delivery: '外卖与毛利', market: '营销与口碑' };
+    var title = titleMap[state.tab] || '看板';
+    var cols = [], rows = [];
+
+    if (state.tab === 'home' || state.tab === 'sales') {
+      var pr = M.prevRange(start, end);
+      rows = M.aggByStore(scope, start, end).map(function (a) {
+        var st = WD.STORE_MAP[a.storeIds[0]];
+        var c = M.compare([st], start, end);
+        var pv = M.agg([st], pr.start, pr.end);
+        var b = M.budget([st], start, end);
+        var s = M.storeStatus(st, start, end);
+        return {
+          store: st.name, brand: WD.BRAND_MAP[st.brand].name, region: st.region,
+          net: Math.round(a.core.net),
+          yoy: pct100(delta(c.cur.core.net, c.prev.core.net)),
+          mom: pct100(delta(a.core.net, pv.core.net)),
+          guests: a.core.guests,
+          ticket: a.ratio.ticket == null ? '' : +a.ratio.ticket.toFixed(1),
+          discRate: pct100(a.ratio.discRate),
+          budgetRate: b.amount > 0 ? pct100(a.core.net / b.amount) : '',
+          status: s.label
+        };
+      });
+      cols = [
+        { t: '门店', k: 'store' }, { t: '品牌', k: 'brand' }, { t: '区域', k: 'region' },
+        { t: '实收(元)', k: 'net' }, { t: '同比(%)', k: 'yoy' }, { t: '环比(%)', k: 'mom' },
+        { t: '客流(人次)', k: 'guests' }, { t: '人均(元)', k: 'ticket' },
+        { t: '折扣率(%)', k: 'discRate' }, { t: '预算完成率(%)', k: 'budgetRate' }, { t: '状态', k: 'status' }
+      ];
+    } else if (state.tab === 'items') {
+      var it = M.itemAgg(scope, start, end, { cat: state.itemCat, meal: state.itemMeal });
+      rows = it.rows.map(function (r) {
+        return {
+          name: r.name, brand: WD.BRAND_MAP[r.brand].name, cat: r.sub,
+          price: r.price, qty: Math.round(r.qty), amount: Math.round(r.amount),
+          share: pct100(r.share), yoy: pct100(r.yoy)
+        };
+      });
+      cols = [
+        { t: '商品/套餐', k: 'name' }, { t: '品牌', k: 'brand' }, { t: '分类', k: 'cat' },
+        { t: '单价(元)', k: 'price' }, { t: '销量', k: 'qty' }, { t: '销售额(元)', k: 'amount' },
+        { t: '占比(%)', k: 'share' }, { t: '同比(%)', k: 'yoy' }
+      ];
+    } else if (state.tab === 'member') {
+      var months = WD.monthsBetween(start.slice(0, 7), end.slice(0, 7));
+      rows = scope.map(function (st) {
+        var n = 0, ac = 0, rp = 0, am = 0, sv = 0;
+        months.forEach(function (ym) {
+          var mm = WD.memberMonth(st, ym, start, end);
+          n += mm.newMembers; ac += mm.active; rp += mm.repeat; am += mm.txnAmount; sv += mm.stored;
+        });
+        return { store: st.name, brand: WD.BRAND_MAP[st.brand].name, n: n, active: ac, repeat: rp, amount: Math.round(am), stored: Math.round(sv) };
+      });
+      cols = [
+        { t: '门店', k: 'store' }, { t: '品牌', k: 'brand' },
+        { t: '新增会员', k: 'n' }, { t: '活跃会员', k: 'active' }, { t: '复购会员', k: 'repeat' },
+        { t: '会员消费(元)', k: 'amount' }, { t: '储值(元)', k: 'stored' }
+      ];
+    } else if (state.tab === 'delivery') {
+      rows = M.aggByStore(scope, start, end, { platform: state.platform }).map(function (a) {
+        var st = WD.STORE_MAP[a.storeIds[0]];
+        var s = M.storeStatus(st, start, end);
+        if (!st.delivery.length || a.delivery.rev === 0) s = { label: '不适用' };
+        else if (a.ratio.costCoverage != null && a.ratio.costCoverage < 0.9) s = { label: '成本待补' };
+        else if (st.settleMissing && st.settleMissing.length) s = { label: '结算待补' };
+        return {
+          store: st.name,
+          platform: state.platform === 'ALL' ? '全部平台' : WD.PMAP[state.platform].name,
+          rev: Math.round(a.delivery.rev), orders: a.delivery.orders,
+          ticket: a.ratio.deliveryTicket == null ? '' : +a.ratio.deliveryTicket.toFixed(1),
+          share: pct100(a.ratio.deliveryShare),
+          net: Math.round(a.delivery.netCov), margin: pct100(a.ratio.grossMargin),
+          contrib: pct100(a.ratio.contribRate), coverage: pct100(a.ratio.costCoverage),
+          status: s.label
+        };
+      });
+      cols = [
+        { t: '门店', k: 'store' }, { t: '平台', k: 'platform' },
+        { t: '外卖营业额(元)', k: 'rev' }, { t: '有效单量', k: 'orders' },
+        { t: '单均(元)', k: 'ticket' }, { t: '营收占比(%)', k: 'share' }, { t: '净销售额(元)', k: 'net' },
+        { t: '毛利率(%)', k: 'margin' }, { t: '贡献率(%)', k: 'contrib' },
+        { t: '成本覆盖(%)', k: 'coverage' }, { t: '状态', k: 'status' }
+      ];
+      if (!role.cost) cols = cols.filter(function (c) { return ['net', 'margin', 'contrib', 'coverage'].indexOf(c.k) < 0; });
+    } else if (state.tab === 'market') {
+      var rv = M.reviewAgg(scope, start, end);
+      rows = rv.storeRows.map(function (r) {
+        return {
+          store: r.name, brand: WD.BRAND_MAP[r.brand].name,
+          rating: r.rating == null ? '' : +r.rating.toFixed(2),
+          reviews: r.reviews, bad: r.bad, badRate: pct100(r.badRate),
+          collect: r.collect, checkin: r.checkin
+        };
+      });
+      cols = [
+        { t: '门店', k: 'store' }, { t: '品牌', k: 'brand' },
+        { t: '星级', k: 'rating' }, { t: '评价量', k: 'reviews' }, { t: '差评数', k: 'bad' },
+        { t: '差评率(%)', k: 'badRate' }, { t: '累计收藏', k: 'collect' }, { t: '累计打卡', k: 'checkin' }
+      ];
+    }
+
+    return { title: title, cols: cols, rows: rows };
+  }
+
+  /* ---------- AI 问数 ---------- */
+  var AI_PRESETS = [
+    '上月哪些店实收下滑，客流和人均各变了多少？',
+    '本期外卖各平台表现如何？',
+    '毛利率和扣费后贡献率是多少？',
+    '本期差评主要集中在哪些主题？',
+    '预算完成率和缺口情况'
+  ];
+
+  function aiAnswer(q) {
+    var scope = scopeStores();
+    var start = state.start, end = state.end;
+    if (/上月|上个月/.test(q)) {
+      var ym = shiftMonth(end.slice(0, 7), -1);
+      start = ym + '-01';
+      end = ym + '-' + ('0' + WD.daysInMonth(ym)).slice(-2);
+    }
+    var cur = M.agg(scope, start, end);
+    var role = ROLES[state.role];
+    var ref = '追溯：口径版本 v1.0 · 期间 ' + start + '~' + end + ' · ' + scopeText() + ' · 指标聚合结果';
+
+    if (/下滑|下降|减少|跌/.test(q) && /实收|营收|营业|销售/.test(q)) {
+      var cmp = M.compare(scope, start, end);
+      var all = scope.map(function (st) {
+        var c = M.compare([st], start, end);
+        return {
+          name: st.name, brand: WD.BRAND_MAP[st.brand].name,
+          net: c.cur.core.net, yoy: delta(c.cur.core.net, c.prev.core.net),
+          guests: c.cur.core.guests, gYoy: delta(c.cur.core.guests, c.prev.core.guests),
+          ticket: c.cur.ratio.ticket, tYoy: delta(c.cur.ratio.ticket, c.prev.ratio.ticket),
+          comp: c.comp.length > 0
+        };
+      }).filter(function (r) { return r.yoy != null; }).sort(function (a, b) { return a.yoy - b.yoy; });
+
+      var list = all.filter(function (r) { return r.yoy < 0; });
+      var totalDrop = list.reduce(function (a, b) { return a + Math.abs(b.net - b.net / (1 + b.yoy)); }, 0);
+      var view = list.length ? list.slice(0, 8) : all.slice(0, 8);
+
+      var html = '<div class="ai-a"><p>' +
+        (list.length
+          ? '本期实收同比下滑门店 <b>' + list.length + '</b> 家，下滑合计约 <b>' + fmtMoney(totalDrop) + '</b>。'
+          : '本期可比门店中<b>没有</b>实收同比下滑的门店，下面列出同比最弱的门店供核对。') +
+        '（可比 ' + cmp.comp.length + ' 家，排除 ' + cmp.excluded.length + ' 家）</p>';
+
+      html += '<h4>' + (list.length ? '下滑门店明细' : '同比表现最弱的门店') + '</h4>' + tbl([
+        { t: '门店', k: 'name' },
+        { t: '实收', align: 'r', render: function (r) { return fmtMoney(r.net); } },
+        { t: '实收同比', align: 'r', render: function (r) { return deltaHtml(r.yoy); } },
+        { t: '客流同比', align: 'r', render: function (r) { return deltaHtml(r.gYoy); } },
+        { t: '人均同比', align: 'r', render: function (r) { return deltaHtml(r.tYoy); } }
+      ], view, {});
+
+      if (view.length) {
+        var top = view[0];
+        var gBase = top.guests / (1 + (top.gYoy || 0));
+        var tBase = top.ticket / (1 + (top.tYoy || 0));
+        html += '<h4>量价归因（' + top.name + '）</h4><p>实收变动 ≈ 客流变动×基期人均 + 人均变动×基期客流 + 交叉项：' +
+          '客流贡献 ' + fmtMoney((top.guests - gBase) * tBase) + '，人均贡献 ' + fmtMoney((top.ticket - tBase) * gBase) +
+          '，交叉项 ' + fmtMoney((top.guests - gBase) * (top.ticket - tBase)) + '。</p>';
+      }
+      html += '<div class="ref">' + ref + '；同比按可比门店重算，缺失与不可比门店已在结果中排除。</div></div>';
+      return html;
+    }
+
+    if (/外卖/.test(q) && /平台|占比|单均|表现|对比/.test(q)) {
+      var d = cur.delivery;
+      if (!d.rev) return '<div class="ai-a"><p>当前筛选范围没有有效外卖数据，指标显示为“不适用”。</p><div class="ref">' + ref + '</div></div>';
+      var rows = Object.keys(d.byPlatform).map(function (pid) {
+        var p = d.byPlatform[pid];
+        return { name: WD.PMAP[pid].name, rev: p.rev, orders: p.orders, ticket: M.ratio(p.rev, p.orders), share: M.ratio(p.rev, d.rev), margin: M.ratio(p.gross, p.netCov) };
+      }).sort(function (a, b) { return b.rev - a.rev; });
+      return '<div class="ai-a"><p>本期外卖营业额 <b>' + fmtMoney(d.rev) + '</b>，有效单量 <b>' + fmtNum(d.orders) + '</b>，外卖营收占比 <b>' + fmtPct(cur.ratio.deliveryShare) + '</b>，毛利率 <b>' + fmtPct(cur.ratio.grossMargin) + '</b>（成本覆盖 ' + fmtPct(cur.ratio.costCoverage) + '）。</p>' +
+        tbl([
+          { t: '平台', k: 'name' },
+          { t: '营业额', align: 'r', render: function (r) { return fmtMoney(r.rev); } },
+          { t: '单量', align: 'r', render: function (r) { return fmtNum(r.orders); } },
+          { t: '单均', align: 'r', render: function (r) { return r.ticket == null ? '—' : r.ticket.toFixed(1); } },
+          { t: '平台内占比', align: 'r', render: function (r) { return fmtPct(r.share); } },
+          { t: '毛利率', align: 'r', render: function (r) { return role.cost ? fmtPct(r.margin) : '无权限'; } }
+        ], rows, {}) + '<div class="ref">' + ref + '；成本与佣金口径待财务确认。</div></div>';
+    }
+
+    if (/毛利|贡献/.test(q)) {
+      var groups = M.aggByBrand(scope, start, end).filter(function (g) { return g.agg.delivery.rev > 0; });
+      if (!groups.length) return '<div class="ai-a"><p>当前范围无外卖外卖数据，毛利率与贡献率不适用。</p><div class="ref">' + ref + '</div></div>';
+      var rows2 = groups.map(function (g) {
+        return {
+          name: g.brand.name, rev: g.agg.delivery.rev, net: g.agg.delivery.netCov,
+          margin: g.agg.ratio.grossMargin, contrib: g.agg.ratio.contribRate, cov: g.agg.ratio.costCoverage
+        };
+      });
+      return '<div class="ai-a"><p>集团毛利率 <b>' + fmtPct(cur.ratio.grossMargin) + '</b>，扣费后贡献率 <b>' + fmtPct(cur.ratio.contribRate) + '</b>，成本覆盖率 <b>' + fmtPct(cur.ratio.costCoverage) + '</b>。' +
+        (cur.flags.lowCostStores.length ? '存在 ' + cur.flags.lowCostStores.length + ' 家门店成本待补，比率仅代表已覆盖订单。' : '') + '</p>' +
+        tbl([
+          { t: '品牌', k: 'name' },
+          { t: '外卖营业额', align: 'r', render: function (r) { return fmtMoney(r.rev); } },
+          { t: '净销售额(覆盖)', align: 'r', render: function (r) { return fmtMoney(r.net); } },
+          { t: '毛利率', align: 'r', render: function (r) { return fmtPct(r.margin); } },
+          { t: '贡献率', align: 'r', render: function (r) { return fmtPct(r.contrib); } },
+          { t: '成本覆盖', align: 'r', render: function (r) { return fmtPct(r.cov); } }
+        ], rows2, {}) + '<div class="ref">' + ref + '；成本口径“待财务确认”。</div></div>';
+    }
+
+    if (/差评|口碑|星级|评价/.test(q)) {
+      var rv = M.reviewAgg(scope, start, end);
+      var keys = Object.keys(rv.themes).sort(function (a, b) { return rv.themes[b] - rv.themes[a]; });
+      return '<div class="ai-a"><p>本期评价 <b>' + fmtNum(rv.reviews) + '</b> 条，平均星级 <b>' + (rv.rating == null ? '—' : rv.rating.toFixed(2)) + '</b>，差评率（1–3.5 星）<b>' + fmtPct(rv.badRate) + '</b>，差评 <b>' + fmtNum(rv.bad) + '</b> 条。</p>' +
+        '<h4>差评主题（AI 归纳，待人工复核）</h4>' +
+        tbl([
+          { t: '主题', k: 'name' },
+          { t: '条数', align: 'r', render: function (r) { return fmtNum(r.n); } },
+          { t: '占比', align: 'r', render: function (r) { return fmtPct(M.ratio(r.n, rv.bad)); } }
+        ], keys.map(function (k) { return { name: k, n: rv.themes[k] }; }), {}) +
+        '<div class="ref">' + ref + '；数据来自大众点评月度快照（2026-11-30）。</div></div>';
+    }
+
+    if (/预算|完成率|缺口/.test(q)) {
+      var bp = M.budget(scope, start, end);
+      var rate = bp.amount > 0 ? cur.core.net / bp.amount : null;
+      var gap = bp.amount > 0 ? bp.amount - cur.core.net : null;
+      var remain = Math.max(0, bp.total - bp.elapsed);
+      return '<div class="ai-a"><p>本期预算 <b>' + fmtMoney(bp.amount) + '</b>，实收 <b>' + fmtMoney(cur.core.net) + '</b>，完成率 <b>' + fmtPct(rate) + '</b>，缺口 <b>' + (gap == null ? '—' : fmtMoney(gap)) + '</b>；时间进度 ' + fmtPct(bp.progress) + '，剩余 ' + remain + ' 天，剩余日均目标 <b>' + (gap != null && remain > 0 ? fmtMoney(gap / remain) : '—') + '</b>。</p><div class="ref">' + ref + '；预算由财务提供，未下发时显示“未下发”。</div></div>';
+    }
+
+    if (/新增会员|会员/.test(q)) {
+      var ma = M.memberAgg(scope, start, end);
+      var ka = M.keyAccountAgg(scope, start, end);
+      return '<div class="ai-a"><p>本期新增会员 <b>' + fmtNum(ma.newMembers) + '</b> 人，活跃 <b>' + fmtNum(ma.active) + '</b>，复购 <b>' + fmtNum(ma.repeat) + '</b>，会员消费 <b>' + fmtMoney(ma.txnAmount) + '</b>，重点账户消费占比 <b>' + fmtPct(M.ratio(ka.total, ma.txnAmount)) + '</b>。</p><div class="ref">' + ref + '；重点账户默认脱敏 ID，明细需授权。</div></div>';
+    }
+
+    if (/菜品|套餐|畅销|滞销/.test(q)) {
+      var it = M.itemAgg(scope, start, end, {});
+      return '<div class="ai-a"><p>本期菜品销售额 <b>' + fmtMoney(it.total) + '</b>，在售 SKU <b>' + it.rows.length + '</b> 个，销售额第一为 <b>' + (it.rows[0] ? it.rows[0].name : '—') + '</b>。</p>' +
+        tbl([
+          { t: '商品', k: 'name' }, { t: '销售额', align: 'r', render: function (r) { return fmtMoney(r.amount); } },
+          { t: '占比', align: 'r', render: function (r) { return fmtPct(r.share); } },
+          { t: '同比', align: 'r', render: function (r) { return deltaHtml(r.yoy); } }
+        ], it.rows.slice(0, 6), {}) + '<div class="ref">' + ref + '；商品分类按商品编码与生效日期维护。</div></div>';
+    }
+
+    return '<div class="ai-a"><p>暂无法映射到口径白名单内的指标。当前支持：实收/客流/人均、外卖平台表现、毛利率与贡献率、差评主题、预算完成情况、会员、菜品排行。</p><div class="ref">请换一种问法，或使用上方预设问题。</div></div>';
+  }
+
+  function appendAi(q, html) {
+    var log = $('#aiLog');
+    var div = document.createElement('div');
+    div.className = 'ai-item';
+    div.innerHTML = '<div class="ai-q">' + q + '</div>' + html;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  function runQuery(q) {
+    var last = appendAi(q, '<div class="ai-a muted">正在按当前筛选范围计算…</div>');
+    setTimeout(function () {
+      var html;
+      try { html = aiAnswer(q); }
+      catch (err) { html = '<div class="ai-a">计算失败：' + (err && err.message ? err.message : '未知错误') + '</div>'; }
+      last.innerHTML = '<div class="ai-q">' + q + '</div>' + html;
+      $('#aiLog').scrollTop = $('#aiLog').scrollHeight;
+    }, 180);
+  }
+
+  function buildReport() {
+    var scope = scopeStores(), start = state.start, end = state.end;
+    var cur = M.agg(scope, start, end);
+    var cmp = M.compare(scope, start, end);
+    var bp = M.budget(scope, start, end);
+    var ma = M.memberAgg(scope, start, end);
+    var ka = M.keyAccountAgg(scope, start, end);
+    var rv = M.reviewAgg(scope, start, end);
+    var rank = M.aggByStore(scope, start, end).map(function (a) {
+      var st = WD.STORE_MAP[a.storeIds[0]];
+      var c = M.compare([st], start, end);
+      return { name: st.name, net: a.core.net, yoy: delta(c.cur.core.net, c.prev.core.net) };
+    }).sort(function (a, b) { return b.net - a.net; });
+
+    var lines = [];
+    lines.push('# WD 集团市场部运营月报（演示数据）');
+    lines.push('');
+    lines.push('- 统计期间：' + start + ' 至 ' + end);
+    lines.push('- 统计范围：' + scopeText() + '（门店 ' + scope.length + ' 家）');
+    lines.push('- 指标口径版本：v1.0；同比可比门店 ' + cmp.comp.length + ' 家，排除 ' + cmp.excluded.length + ' 家');
+    lines.push('');
+    lines.push('## 一、整体经营');
+    lines.push('- 实收 ' + fmtMoney(cur.core.net) + '，同比 ' + (delta(cmp.cur.core.net, cmp.prev.core.net) == null ? '—' : fmtPct(delta(cmp.cur.core.net, cmp.prev.core.net))) + '；客流 ' + fmtNum(cur.core.guests) + ' 人次，人均 ' + (cur.ratio.ticket == null ? '—' : cur.ratio.ticket.toFixed(1)) + ' 元，折扣率 ' + fmtPct(cur.ratio.discRate) + '。');
+    lines.push('- 预算完成率 ' + fmtPct(bp.amount ? cur.core.net / bp.amount : null) + '，时间进度 ' + fmtPct(bp.progress) + '，缺口 ' + (bp.amount ? fmtMoney(bp.amount - cur.core.net) : '未下发') + '。');
+    lines.push('');
+    lines.push('## 二、门店变化（Top / 末位）');
+    rank.slice(0, 3).forEach(function (r) { lines.push('- ' + r.name + '：实收 ' + fmtMoney(r.net) + '，同比 ' + (r.yoy == null ? '—' : fmtPct(r.yoy))); });
+    rank.slice(-3).forEach(function (r) { lines.push('- ' + r.name + '：实收 ' + fmtMoney(r.net) + '，同比 ' + (r.yoy == null ? '—' : fmtPct(r.yoy))); });
+    lines.push('');
+    lines.push('## 三、外卖与毛利');
+    lines.push('- 外卖营业额 ' + fmtMoney(cur.delivery.rev) + '，占比 ' + fmtPct(cur.ratio.deliveryShare) + '，有效单量 ' + fmtNum(cur.delivery.orders) + '，单均 ' + (cur.ratio.deliveryTicket == null ? '—' : cur.ratio.deliveryTicket.toFixed(1)) + ' 元。');
+    lines.push('- 毛利率 ' + fmtPct(cur.ratio.grossMargin) + '（成本覆盖率 ' + fmtPct(cur.ratio.costCoverage) + '），扣费后贡献率 ' + fmtPct(cur.ratio.contribRate) + '；成本与费用口径待财务确认，缺成本门店标记待补。');
+    lines.push('');
+    lines.push('## 四、会员与口碑');
+    lines.push('- 新增会员 ' + fmtNum(ma.newMembers) + ' 人，活跃 ' + fmtNum(ma.active) + '，复购 ' + fmtNum(ma.repeat) + '，会员消费 ' + fmtMoney(ma.txnAmount) + '，重点账户消费占比 ' + fmtPct(M.ratio(ka.total, ma.txnAmount)) + '。');
+    lines.push('- 平均星级 ' + (rv.rating == null ? '—' : rv.rating.toFixed(2)) + '，差评率 ' + fmtPct(rv.badRate) + '，差评主要主题：' + Object.keys(rv.themes).sort(function (a, b) { return rv.themes[b] - rv.themes[a]; }).slice(0, 3).join('、') + '（AI 归纳，待人工复核）。');
+    lines.push('');
+    lines.push('## 五、数据状态与待确认');
+    lines.push('- 未开通外卖门店 ' + cur.flags.naStores.length + ' 家（不适用）；成本待补 ' + cur.flags.lowCostStores.length + ' 家；结算缺失 ' + cur.flags.settleMissingStores.length + ' 家。');
+    lines.push('- 待确认：实收口径（是否含外卖/退款/税）、人均分母、预算口径、净销售额与补贴记账、成本与佣金核定口径、平台字段可得性。');
+    lines.push('');
+    lines.push('> 本报告由看板按确认口径自动生成，数字来自指标聚合结果，可回溯至明细页。演示数据非真实经营数据。');
+
+    return lines.join('\n');
+  }
+
+  /* ---------- 口径说明与导览 ---------- */
+  function dictHtml() {
+    var rows = [
+      { n: '实收', f: '流水 − 优惠金额', s: '运营后台营业数据', u: 'T+1', r: '退款是否冲减待确认', st: 'finance' },
+      { n: '折扣率', f: '优惠金额 ÷ 流水', s: '后台折扣明细 + 分类映射', u: 'T+1', r: '流水为 0 显示“—”', st: 'ok' },
+      { n: '客流', f: '到店消费人次', s: '运营后台', u: 'T+1', r: '口径（人数/开台）待确认', st: 'finance' },
+      { n: '人均消费', f: '实收 ÷ 客流', s: '派生', u: 'T+1', r: '是否改用订单数待确认', st: 'finance' },
+      { n: '新增会员', f: '按会员 ID 去重计数', s: '会员系统', u: 'T+1', r: '注册门店/首消门店归属待确认', st: 'finance' },
+      { n: '外卖营收占比', f: '外卖营业额 ÷（堂食实收＋外卖营业额）', s: '后台 + 平台报表', u: 'T+1', r: '未开通显示“不适用”', st: 'ok' },
+      { n: '预算完成率', f: '实收 ÷ 预算实收', s: '财务预算', u: '月', r: '未下发显示“未下发”', st: 'finance' },
+      { n: '毛利率', f: '毛利额 ÷ 净销售额（覆盖订单口径）', s: '成本表 + 订单商品', u: 'T+1', r: '缺成本“待补”，成本口径待财务确认', st: 'pending' },
+      { n: '扣费后贡献率', f: '贡献额 ÷ 净销售额（已结算口径）', s: '平台结算明细', u: '按结算周期', r: '缺佣金/配送费“待补”', st: 'pending' }
+    ];
+    return notice('info', '<div><b>统一规则</b>：集团/品牌/区域比率按各自汇总分子分母重算，不做比率平均；同比仅比较基期与本期均有营业数据的可比门店；零分母显示“—”；缺失不补 0，单独标记；成本与费用口径标注“待财务确认”。</div>') +
+      '<div class="mt12">' + tbl([
+        { t: '指标', render: function (r) { return '<b>' + r.n + '</b>'; } },
+        { t: '公式（分子 ÷ 分母）', k: 'f' },
+        { t: '数据来源', k: 's' },
+        { t: '更新频率', k: 'u' },
+        { t: '缺失 / 待确认规则', k: 'r' },
+        { t: '状态', align: 'c', render: function (r) { return chip(r.st, r.st === 'ok' ? '已确认' : r.st === 'pending' ? '待财务确认' : '待确认'); } }
+      ], rows, {}) + '</div>';
+  }
+
+  function guideHtml() {
+    var items = [
+      ['首页默认口径', '进入首页，确认默认期间为“本月”、范围为集团，并查看右侧“数据更新时间”按数据域分别展示。'],
+      ['下钻与面包屑', '在首页点击“四品牌实收对比”的柱子进入品牌；再点门店排行某一行进入门店；点击面包屑“集团”返回。'],
+      ['筛选透传', '选择品牌/区域/门店后切换到“经营与折扣”“外卖与毛利”，确认筛选条件保持不变。'],
+      ['不适用状态', '品牌选“乐意坊”，门店选“珠江新城店”，进入“外卖与毛利”，确认显示“不适用”。'],
+      ['待补状态', '门店选“烤庭·华强北店”，查看成本覆盖率与“待补”标记；门店选“乐意坊·虹桥店”查看结算待补。'],
+      ['零分母显示', '期间选“自定义”，设为 2026-12-01 至 12-04，门店选“PARRILLA·观音桥店”，确认单均显示“—”。'],
+      ['比率重算', '在“经营与折扣”对比任一品牌实收与门店之和，确认品牌值 = 门店分子分母汇总后重算。'],
+      ['权限（列级）', '右上角角色切换到“门店店长”，进入“外卖与毛利”，确认成本、毛利率、贡献率显示“无权限”。'],
+      ['权限（行级）', '角色切换到“品牌负责人”或“区域负责人”，确认筛选被锁定、数据范围收窄。'],
+      ['重点会员', '角色为“集团管理层”时进入“会员”，重点账户仅显示汇总；切换到“市场部”后查看脱敏明细。'],
+      ['明细与导出', '顶部“导出”按钮导出当前页汇总（随筛选与角色）；表格右上角“门店日报/优惠明细/成本明细”打开明细抽屉后可再导出明细 CSV，含状态列与口径说明。'],
+      ['AI 问数', '点击右上角“AI 问数”，使用预设问题“上月哪些店实收下滑”，查看表格、量价归因与追溯信息。'],
+      ['月报生成', '在 AI 面板点击“生成月报”，查看自动生成的月报文本并下载。']
+    ];
+    return items.map(function (it, i) {
+      return '<div class="guide-item"><div class="no">' + (i + 1) + '</div><div><b>' + it[0] + '</b><p>' + it[1] + '</p></div></div>';
+    }).join('');
+  }
+
+  /* ---------- 渲染 ---------- */
+  function render() {
+    $$('#tabs button').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === state.tab); });
+    $('#platformWrap').classList.toggle('hide', !(state.tab === 'delivery' || state.tab === 'market'));
+    $('#platformWrap').classList.toggle('platform-only', true);
+    $('#crumbs').innerHTML = crumbHtml();
+    var role = ROLES[state.role];
+    $('#scopeChip').textContent = '当前角色：' + role.name + ' · 数据范围：' + scopeText();
+
+    var page;
+    switch (state.tab) {
+      case 'home': page = buildHome(); break;
+      case 'sales': page = buildSales(); break;
+      case 'items': page = buildItems(); break;
+      case 'member': page = buildMember(); break;
+      case 'delivery': page = buildDelivery(); break;
+      case 'market': page = buildMarket(); break;
+      default: page = buildHome();
+    }
+    $('#view').innerHTML = page.html;
+    if (page.draw) page.draw();
+  }
+
+  function syncFilters() {
+    $('#brandSel').value = state.brand;
+    $('#regionSel').value = state.region;
+    fillStores();
+    $('#storeSel').value = state.store;
+    $('#platformSel').value = state.platform;
+    $('#periodSel').value = state.period;
+    if (state.period === 'custom') {
+      $('#rangeWrap').style.display = 'flex';
+      $('#dStart').value = state.start;
+      $('#dEnd').value = state.end;
+    }
+  }
+
+  function toast(msg) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+
+  /* ---------- 事件 ---------- */
+  function bind() {
+    $('#tabs').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-tab]');
+      if (!b) return;
+      state.tab = b.getAttribute('data-tab');
+      render();
+    });
+
+    $('#periodSel').addEventListener('change', function () {
+      state.period = this.value;
+      $('#rangeWrap').style.display = state.period === 'custom' ? 'flex' : 'none';
+      if (state.period === 'custom') {
+        state.start = $('#dStart').value || WD.DATA_CUT;
+        state.end = $('#dEnd').value || WD.DATA_CUT;
+      } else {
+        computePeriod();
+      }
+      render();
+    });
+    ['dStart', 'dEnd'].forEach(function (id) {
+      $('#' + id).addEventListener('change', function () {
+        state.start = $('#dStart').value;
+        state.end = $('#dEnd').value;
+        if (state.start > state.end) { var t = state.start; state.start = state.end; state.end = t; $('#dStart').value = state.start; $('#dEnd').value = state.end; }
+        render();
+      });
+    });
+
+    $('#brandSel').addEventListener('change', function () {
+      state.brand = this.value; state.store = 'ALL';
+      fillStores(); render();
+    });
+    $('#regionSel').addEventListener('change', function () {
+      state.region = this.value; state.store = 'ALL';
+      fillStores(); render();
+    });
+    $('#storeSel').addEventListener('change', function () {
+      state.store = this.value;
+      if (state.store !== 'ALL') {
+        var st = WD.STORE_MAP[state.store];
+        state.brand = st.brand; state.region = st.region;
+        $('#brandSel').value = state.brand; $('#regionSel').value = state.region;
+      }
+      render();
+    });
+    $('#platformSel').addEventListener('change', function () { state.platform = this.value; render(); });
+
+    $('#roleSel').addEventListener('change', function () {
+      state.role = this.value;
+      state.brand = 'ALL'; state.region = 'ALL'; state.store = 'ALL';
+      applyRole(); syncFilters(); render();
+      toast('角色已切换：' + ROLES[state.role].name);
+    });
+
+    $('#btnReset').addEventListener('click', function () {
+      state.period = 'month'; state.brand = 'ALL'; state.region = 'ALL'; state.store = 'ALL';
+      state.platform = 'ALL'; state.itemCat = 'ALL'; state.itemMeal = 'ALL';
+      computePeriod(); applyRole(); syncFilters(); render();
+      toast('筛选已重置');
+    });
+
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-act]');
+      if (!t) return;
+      var act = t.getAttribute('data-act');
+      if (act === 'drill-store') {
+        state.store = t.getAttribute('data-store');
+        var st = WD.STORE_MAP[state.store];
+        state.brand = st.brand; state.region = st.region;
+        syncFilters(); render();
+        toast('已下钻到门店：' + st.name);
+      }
+      if (act === 'crumb-root') {
+        var role = ROLES[state.role];
+        if (!role.lock.brand && !role.lock.region && !role.lock.store) { state.brand = 'ALL'; state.region = 'ALL'; state.store = 'ALL'; }
+        else applyRole();
+        syncFilters(); render();
+      }
+      if (act === 'detail') openDetail(t.getAttribute('data-detail'));
+    });
+
+    $('#view').addEventListener('change', function (e) {
+      var f = e.target.getAttribute && e.target.getAttribute('data-filter');
+      if (!f) return;
+      state[f] = e.target.value;
+      render();
+    });
+
+    $('#mask').addEventListener('click', closePanels);
+    $('#drawerClose').addEventListener('click', closePanels);
+    $('#aiClose').addEventListener('click', closePanels);
+    $('#drawerExport').addEventListener('click', function () {
+      if (!lastDetail) { toast('当前无可导出明细或权限不足'); return; }
+      var role = ROLES[state.role].name;
+      var name = 'WD看板_' + lastDetail.title + '_' + state.start + '_' + state.end + '_' + role + '.csv';
+      downloadCSV(name, lastDetail.cols, lastDetail.rows);
+      toast('已导出：含状态列、筛选口径与角色信息');
+    });
+
+    $('#btnExport').addEventListener('click', function () {
+      var spec = buildPageExport();
+      if (!spec.rows.length) { toast('当前筛选范围没有可导出的数据'); return; }
+      var roleName = ROLES[state.role].name;
+      downloadCSV('WD看板_' + spec.title + '_' + state.start + '_' + state.end + '_' + roleName + '.csv', spec.cols, spec.rows);
+      toast('已导出「' + spec.title + '」汇总 ' + spec.rows.length + ' 行；明细请点表格右上角“明细”再导出');
+    });
+
+    $('#btnDict').addEventListener('click', function () {
+      $('#dictBody').innerHTML = dictHtml();
+      $('#dictModal').classList.add('show');
+    });
+    $('#dictClose').addEventListener('click', function () { $('#dictModal').classList.remove('show'); });
+    $('#btnGuide').addEventListener('click', function () {
+      $('#guideBody').innerHTML = guideHtml();
+      $('#guideModal').classList.add('show');
+    });
+    $('#guideClose').addEventListener('click', function () { $('#guideModal').classList.remove('show'); });
+    [$('#dictModal'), $('#guideModal')].forEach(function (m) {
+      m.addEventListener('click', function (e) { if (e.target === m) m.classList.remove('show'); });
+    });
+
+    /* AI */
+    $('#btnAi').addEventListener('click', function () {
+      $('#aiPanel').classList.add('show');
+      $('#mask').classList.add('show');
+      $('#aiPanel').setAttribute('aria-hidden', 'false');
+    });
+    $('#aiPresets').innerHTML = AI_PRESETS.map(function (q) {
+      return '<button data-q="' + q + '">' + q + '</button>';
+    }).join('');
+    $('#aiPresets').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-q]');
+      if (!b) return;
+      runQuery(b.getAttribute('data-q'));
+    });
+    function ask() {
+      var q = $('#aiInput').value.trim();
+      if (!q) return;
+      $('#aiInput').value = '';
+      runQuery(q);
+    }
+    $('#aiSend').addEventListener('click', ask);
+    $('#aiInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') ask(); });
+    $('#aiReport').addEventListener('click', function () {
+      var md = buildReport();
+      appendAi('生成月报', '<div class="ai-a"><p>已按当前筛选范围生成月报，可下载为 Markdown。</p>' +
+        '<pre style="white-space:pre-wrap;font-size:11px;line-height:1.7;background:#fafbfd;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:280px;overflow:auto">' +
+        md.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>' +
+        '<div class="followups"><button data-dl="report">下载月报（.md）</button></div>' +
+        '<div class="ref">快照：' + state.start + '~' + state.end + ' · ' + scopeText() + ' · 口径版本 v1.0</div></div>');
+      $('#aiLog').addEventListener('click', function (e) {
+        if (e.target.getAttribute('data-dl') === 'report') {
+          var blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'WD运营月报_' + state.start + '_' + state.end + '.md';
+          a.click();
+        }
+      }, { once: true });
+    });
+
+    var rz;
+    window.addEventListener('resize', function () {
+      clearTimeout(rz);
+      rz = setTimeout(function () { render(); }, 220);
+    });
+  }
+
+  /* ---------- 启动 ---------- */
+  function init() {
+    $('#dataCut').textContent = WD.DATA_CUT;
+    $('#roleSel').innerHTML = Object.keys(ROLES).map(function (k) {
+      return '<option value="' + k + '">' + ROLES[k].name + '</option>';
+    }).join('');
+    $('#brandSel').innerHTML = '<option value="ALL">四品牌</option>' + WD.BRANDS.map(function (b) {
+      return '<option value="' + b.id + '">' + b.name + '</option>';
+    }).join('');
+    $('#regionSel').innerHTML = '<option value="ALL">全部区域</option>' + WD.REGIONS.map(function (r) {
+      return '<option value="' + r + '">' + r + '</option>';
+    }).join('');
+    $('#platformSel').innerHTML = '<option value="ALL">全部平台</option>' + WD.PLATFORMS.map(function (p) {
+      return '<option value="' + p.id + '">' + p.name + '</option>';
+    }).join('');
+
+    $('#dStart').min = '2025-01-01'; $('#dStart').max = WD.DATA_CUT;
+    $('#dEnd').min = '2025-01-01'; $('#dEnd').max = WD.DATA_CUT;
+    $('#rangeWrap').style.display = 'none';
+
+    try {
+      var sp = new URLSearchParams(location.search);
+      ['tab', 'brand', 'region', 'store', 'period', 'role'].forEach(function (k) {
+        if (sp.get(k)) state[k] = sp.get(k);
+      });
+      if (ROLES[state.role]) $('#roleSel').value = state.role;
+    } catch (e) { /* 非标准环境忽略 */ }
+
+    computePeriod();
+    fillStores();
+    bind();
+    syncFilters();
+    render();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+
+</script>
+</body>
+</html>
