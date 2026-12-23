@@ -90,6 +90,11 @@ def ask(
     if "菜品" in text or "套餐" in text or "畅销" in text:
         return _answer_items(db, scope, target)
 
+    # 时间粒度对比：命中“比/对比/环比/同比”且能解析出两个时间区间时走对比分支
+    periods = _parse_compare_periods(text, period)
+    if periods:
+        return _answer_period_compare(db, ctx, scope, period, periods)
+
     return _answer_overview(db, scope, target)
 
 
@@ -121,6 +126,153 @@ def _answer_overview(db: Session, scope: ResolvedScope, period: Period) -> dict:
         ),
         "bullets": [],
         "reference": _reference(period, scope, "同比仅含可比门店"),
+    }
+
+
+# ---------------------------------------------------------------- 时间粒度对比
+# 设计要点：不做“任意自然语言理解”，只识别一组明确的相对时间词，把问题拆成
+# 两个具体区间再取数比较。所有数字仍走聚合函数，保证与页面同源；
+# 无法解析成两个区间时返回 None，交回原流程，避免误判把普通问题吞掉。
+
+# 相对时间词 → (相对“当前数据截止日”的月份偏移, 展示名)。
+# 必须按词长从长到短匹配，且先匹配到的词要占位屏蔽，避免“上上月”被“上月”子串误匹配。
+_MONTH_WORDS: list[tuple[tuple[str, ...], int, str]] = [
+    (("上上个月", "上上月"), -2, "上上月"),
+    (("去年同月", "去年这个月", "去年同期"), -12, "去年同期"),
+    (("这个月", "本月", "当月"), 0, "本月"),
+    (("上个月", "上月"), -1, "上月"),
+]
+
+
+def _month_period(anchor: Period, offset: int, label: str) -> Period:
+    """以 anchor.end 所在月份为基准，偏移 offset 个月，返回该月区间并带展示标签。
+
+    为什么以 anchor.end 而非系统当天为基准：页面期间锚定在数据截止日（data_cutoff），
+    对比必须与页面同一时间锚点，否则会出现“本月只有几天数据”的失真。
+    当月（offset=0）必须截至数据截止日而非月末：未来日期没有数据，用整月会把
+    “本月”语义夸大成含 0 值的完整月，导致同比/环比口径不一致。
+    """
+    from app.services.common import month_end, month_start, shift_month
+
+    month = shift_month(anchor.end.strftime("%Y-%m"), offset)
+    start, end = month_start(month), month_end(month)
+    if offset == 0:
+        end = anchor.end
+    return Period(start, end, label)
+
+
+def _parse_compare_periods(text: str, anchor: Period) -> tuple[Period, Period] | None:
+    """从问题里解析出“对比的两个时间区间”，返回 (基准期 base, 对比期 target)。
+
+    识别策略：
+    1. 只对出现“同比/环比/对比/相比/比上/比”等显式比较词的问题启用，避免“比如/比较好”误判；
+    2. 按词长优先扫描时间词，命中后把该词抹成占位符，防止子串重复计数；
+    3. 语义方向：中文“A 比 B”中 A 是被比较的对象（target），B 是基准（base）；
+       “A 和 B 对比”无方向，默认先出现的为 base、后出现的为 target。
+    解析不出两个区间就返回 None，由原问数流程兜底。
+    """
+    # 入口需出现显式比较词；单独“比”要排除“比如/比较/比例/对比”等误判用法
+    if not any(k in text for k in ("同比", "环比", "对比", "相比", "比上")):
+        if "比" not in text:
+            return None
+        # 去掉“比如/比较/比例/占比/比重”这类非比较用法后，若仍有“比”才视为比较意图
+        stripped = text
+        for noise in ("比如", "比较", "比例", "占比", "比重", "性价比"):
+            stripped = stripped.replace(noise, "")
+        if "比" not in stripped:
+            return None
+
+    found: list[tuple[int, Period]] = []
+    remaining = text
+    # 多轮扫描：每轮按词长优先匹配一个词并抹掉，直到没有新命中。
+    # 只扫一轮会因“上个月”先于“这个月”被词表顺序处理而漏掉后面的词。
+    while True:
+        hit: tuple[int, int, Period] | None = None
+        for words, offset, label in _MONTH_WORDS:
+            for w in words:
+                pos = remaining.find(w)
+                if pos >= 0:
+                    hit = (pos, len(w), _month_period(anchor, offset, label))
+                    break
+            if hit:
+                break
+        if not hit:
+            break
+        pos, length, p = hit
+        found.append((pos, p))
+        remaining = remaining[:pos] + ("\0" * length) + remaining[pos + length:]
+
+    found.sort(key=lambda x: x[0])
+    uniq: list[tuple[int, Period]] = []
+    for pos, p in found:
+        if not any(p.start == u.start and p.end == u.end for _, u in uniq):
+            uniq.append((pos, p))
+
+    if len(uniq) >= 2:
+        (a_pos, a), (b_pos, b) = uniq[0], uniq[1]
+        between = text[a_pos:b_pos]
+        # “A 比 B”：A 是 target（被比较）、B 是 base（基准）；
+        # 若中间只有“对比/相比/环比”等无方向词，则按出现顺序 A=base、B=target
+        if "比" in between and "对比" not in between and "相比" not in between:
+            return b, a
+        return a, b
+    if len(uniq) == 1 and ("同比" in text or "环比" in text):
+        cur = uniq[0][1]
+        other = cur.previous_year() if "同比" in text else cur.previous()
+        return other, cur
+    return None
+
+
+def _label(period: Period) -> str:
+    """期间展示名：优先用相对时间词标签，否则用区间文本。"""
+    return period.label or period.text
+
+
+def _answer_period_compare(
+    db: Session, ctx: UserContext, scope: ResolvedScope, anchor: Period, periods: tuple[Period, Period]
+) -> dict:
+    """按两个时间区间对比白名单指标：实收/客流/人均/折扣率。"""
+    base, target = periods
+    cur = agg.aggregate_sales(db, scope.store_ids, target)
+    prev = agg.aggregate_sales(db, scope.store_ids, base)
+
+    def _pct(v: float | None) -> str:
+        return "—" if v is None else f"{v * 100:+.1f}%"
+
+    def _pp(a: float | None, b: float | None) -> str:
+        return "—" if a is None or b is None else f"{(a - b) * 100:+.1f}pp"
+
+    cur_avg, prev_avg = ratio(cur.net, cur.guests), ratio(prev.net, prev.guests)
+    cur_disc, prev_disc = ratio(cur.discount, cur.gross), ratio(prev.discount, prev.gross)
+
+    return {
+        "answerable": True,
+        "summary": (
+            f"{_label(target)} 实收 {cur.net:,.0f} 元，{_label(base)} {prev.net:,.0f} 元，"
+            f"实收较基期 {_pct(growth(cur.net, prev.net))}。"
+        ),
+        "table": _table(
+            [
+                {"key": "label", "label": "指标"},
+                {"key": "base", "label": _label(base), "align": "right"},
+                {"key": "target", "label": _label(target), "align": "right"},
+                {"key": "delta", "label": "变化", "align": "right"},
+            ],
+            [
+                {"label": "实收(元)", "base": f"{prev.net:,.0f}", "target": f"{cur.net:,.0f}",
+                 "delta": _pct(growth(cur.net, prev.net))},
+                {"label": "客流(人次)", "base": f"{prev.guests:,}", "target": f"{cur.guests:,}",
+                 "delta": _pct(growth(cur.guests, prev.guests))},
+                {"label": "人均消费(元)", "base": "—" if prev_avg is None else f"{prev_avg:.1f}",
+                 "target": "—" if cur_avg is None else f"{cur_avg:.1f}",
+                 "delta": _pct(growth(cur_avg, prev_avg))},
+                {"label": "折扣率", "base": "—" if prev_disc is None else f"{prev_disc * 100:.1f}%",
+                 "target": "—" if cur_disc is None else f"{cur_disc * 100:.1f}%",
+                 "delta": _pp(cur_disc, prev_disc)},
+            ],
+        ),
+        "bullets": [f"对比口径：{target.text} 相对 {base.text}；比率型指标以百分点差(pp)表示。"],
+        "reference": _reference(anchor, scope, f"时间粒度对比：{base.text} vs {target.text}"),
     }
 
 
