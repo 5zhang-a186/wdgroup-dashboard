@@ -154,3 +154,15 @@ def growth(current: float | None, baseline: float | None) -> float | None:
     if current is None or baseline in (None, 0):
         return None
     return (current - baseline) / baseline
+
+
+def delta_pp(current: float | None, baseline: float | None) -> float | None:
+    """百分点差（percentage point）：比率型指标的同比/环比变化量。
+
+    为什么比率型指标不能直接用 growth：毛利率从 60% 到 63% 若按增长率算会得到 +5%，
+    容易被误解为“毛利率提升了 5 个点”，实际只提升了 3 个点。行业惯例是直接相减并
+    以“pp/百分点”标注；前端按 is_pp=True 渲染为 +3.0pp。任一值为空则返回 None。
+    """
+    if current is None or baseline is None:
+        return None
+    return current - baseline

@@ -20,7 +20,7 @@ from app.models.app_meta import MetaAnomaly, MetaDataFreshness
 from app.models.dim import DimActivity
 from app.models.fact import FactDeliveryDaily, FactMemberDaily, FactMemberTxnDaily
 from app.services import aggregation as agg
-from app.services.common import Period, data_cutoff, growth, months_between, ratio, shift_month
+from app.services.common import Period, data_cutoff, delta_pp, growth, months_between, ratio, shift_month
 from app.services.scope_service import ResolvedScope
 
 METRIC_VERSION = "v1.0"
@@ -510,24 +510,64 @@ def delivery(
     compare = agg.comparable_stores(db, scope.store_ids, scope.stores, period)
     comp_del_cur = agg.aggregate_delivery(db, compare["comparable"], period, platform)
     comp_del_prev = agg.aggregate_delivery(db, compare["comparable"], compare["prior"], platform)
+    comp_sales_cur = agg.aggregate_sales(db, compare["comparable"], period)
+    comp_sales_prev = agg.aggregate_sales(db, compare["comparable"], compare["prior"])
 
     can_cost = ctx.role.can_view_cost
     coverage = ratio(cur.orders_covered, cur.orders)
     gross_margin = ratio(cur.gross_profit, cur.net_sales_covered)
     contrib_rate = ratio(cur.contribution, cur.net_sales_settled)
 
+    # 比率/占比类指标的同比环比：口径与总览页一致，均按“百分点差(pp)”而非增长率。
+    # 分子分母各自取可比门店口径，保证与绝对量指标的同比口径同源。
+    comp_share_cur = ratio(comp_del_cur.revenue, comp_sales_cur.net + comp_del_cur.revenue)
+    comp_share_prev = ratio(comp_del_prev.revenue, comp_sales_prev.net + comp_del_prev.revenue)
+    comp_share_now = ratio(cur.revenue, sales_cur.net + cur.revenue)
+    comp_share_last = ratio(prev.revenue, sales_prev.net + prev.revenue)
+
+    def avg(a: float, orders: int) -> float | None:
+        return ratio(a, orders)
+
+    biz_avg_cur, biz_avg_prev = avg(cur.revenue, cur.orders), avg(prev.revenue, prev.orders)
+    biz_avg_comp_cur, biz_avg_comp_prev = (
+        avg(comp_del_cur.revenue, comp_del_cur.orders),
+        avg(comp_del_prev.revenue, comp_del_prev.orders),
+    )
+
+    gross_margin_comp_cur = ratio(comp_del_cur.gross_profit, comp_del_cur.net_sales_covered)
+    gross_margin_comp_prev = ratio(comp_del_prev.gross_profit, comp_del_prev.net_sales_covered)
+    gross_margin_prev = ratio(prev.gross_profit, prev.net_sales_covered)
+    contrib_comp_cur = ratio(comp_del_cur.contribution, comp_del_cur.net_sales_settled)
+    contrib_comp_prev = ratio(comp_del_prev.contribution, comp_del_prev.net_sales_settled)
+    contrib_prev = ratio(prev.contribution, prev.net_sales_settled)
+    coverage_comp_cur = ratio(comp_del_cur.orders_covered, comp_del_cur.orders)
+    coverage_comp_prev = ratio(comp_del_prev.orders_covered, comp_del_prev.orders)
+    coverage_prev = ratio(prev.orders_covered, prev.orders)
+
     kpis = [
         _kpi("外卖营业额", round(cur.revenue, 2), "元", growth(comp_del_cur.revenue, comp_del_prev.revenue), growth(cur.revenue, prev.revenue),
              status="not_applicable" if cur.revenue == 0 else ""),
         _kpi("有效单量", cur.orders, "单", growth(comp_del_cur.orders, comp_del_prev.orders), growth(cur.orders, prev.orders)),
-        _kpi("单均金额", ratio(cur.revenue, cur.orders), "元"),
-        _kpi("外卖营收占比", ratio(cur.revenue, sales_cur.net + cur.revenue), "%", note="分母＝堂食实收＋外卖营业额",
+        # 单均金额是“元/单”的均值金额而非比率，同比环比用增长率(%)，不能用百分点差
+        _kpi("单均金额", avg(cur.revenue, cur.orders), "元",
+             growth(biz_avg_comp_cur, biz_avg_comp_prev), growth(biz_avg_cur, biz_avg_prev)),
+        _kpi("外卖营收占比", ratio(cur.revenue, sales_cur.net + cur.revenue), "%",
+             delta_pp(comp_share_cur, comp_share_prev), delta_pp(comp_share_now, comp_share_last), pp=True,
+             note="分母＝堂食实收＋外卖营业额",
              status="not_applicable" if cur.revenue == 0 else ""),
         _kpi("净销售额", round(cur.net_sales, 2), "元", note="口径待财务确认", status="pending_finance"),
-        _kpi("毛利率", gross_margin if can_cost else None, "%", note="按已取得成本的订单口径", status="" if can_cost else "restricted"),
-        _kpi("扣费后贡献率", contrib_rate if can_cost else None, "%", note="按已结算订单口径",
-             status="" if can_cost else "restricted"),
-        _kpi("成本覆盖率", coverage, "%", note="低于该值毛利率需标注待补"),
+        _kpi("毛利率", gross_margin if can_cost else None, "%",
+             delta_pp(gross_margin_comp_cur, gross_margin_comp_prev) if can_cost else None,
+             delta_pp(gross_margin, gross_margin_prev) if can_cost else None, pp=True,
+             note="按已取得成本的订单口径", status="" if can_cost else "restricted"),
+        _kpi("扣费后贡献率", contrib_rate if can_cost else None, "%",
+             delta_pp(contrib_comp_cur, contrib_comp_prev) if can_cost else None,
+             delta_pp(contrib_rate, contrib_prev) if can_cost else None, pp=True,
+             note="按已结算订单口径", status="" if can_cost else "restricted"),
+        _kpi("成本覆盖率", coverage, "%",
+             delta_pp(coverage_comp_cur, coverage_comp_prev),
+             delta_pp(coverage, coverage_prev), pp=True,
+             note="低于该值毛利率需标注待补"),
     ]
 
     platform_rows = []
