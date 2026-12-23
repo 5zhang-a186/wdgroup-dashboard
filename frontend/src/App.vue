@@ -29,7 +29,7 @@ const roles = [
   { id: 'mkt', name: '市场部' },
   { id: 'brand', name: '品牌负责人（拉蒂娜）' },
   { id: 'region', name: '区域负责人（华东）' },
-  { id: 'store', name: '门店店长（静安店）' },
+  { id: 'store', name: '门店店长（新六百店）' },
   { id: 'fin', name: '财务' }
 ]
 
@@ -67,7 +67,7 @@ const activeNav = computed(() => route.path)
 const scopeText = computed(() => {
   const dict = store.dict
   if (!dict) return ''
-  const brand = store.brand === 'ALL' ? '四品牌' : dict.brands.find((b) => b.id === store.brand)?.name || store.brand
+  const brand = store.brand === 'ALL' ? '全部品牌' : dict.brands.find((b) => b.id === store.brand)?.name || store.brand
   const region = store.region === 'ALL' ? '全部区域' : dict.regions.find((r) => r.id === store.region)?.name || store.region
   const target = dict.stores.find((s) => s.id === store.store)
   const storeLabel = store.store === 'ALL' ? '全部门店' : target?.name || store.store
@@ -129,7 +129,7 @@ watch(
       <h1>集团市场部运营数据看板</h1>
       <p class="sub">
         <span class="demo-badge">演示数据</span>
-        数据截至 {{ store.dict?.data_cutoff || '—' }} · 指标口径版本 v1.0 · 覆盖四品牌全部门店
+        数据截至 {{ store.dict?.data_cutoff || '—' }} · 指标口径版本 v1.0 · 覆盖全部品牌与门店（含已闭店）
       </p>
     </div>
     <div class="header-actions">

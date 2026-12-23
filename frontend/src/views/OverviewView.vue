@@ -155,7 +155,7 @@ function openDetail(type: string, title: string) {
         <PanelCard title="客流趋势" hint="按日汇总" page="overview" section="trend" import-template="sales_patch">
           <BaseChart :option="guestOption" :height="228" />
         </PanelCard>
-        <PanelCard title="四品牌实收对比" hint="点击下方品牌名可下钻" page="overview" section="brands" import-template="sales_patch">
+        <PanelCard title="品牌实收对比" hint="点击下方品牌名可下钻" page="overview" section="brands" import-template="sales_patch">
           <BaseChart :option="brandOption" :height="228" />
           <div class="brand-click-hint">
             <el-button

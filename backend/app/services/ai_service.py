@@ -57,6 +57,12 @@ def ask(
     该实现不依赖任何外部模型服务，可离线运行，也便于后续替换为真实 LLM 时保持口径不变。
     """
     text = question.strip()
+    # 时间粒度对比必须优先于“上月/上个月 整体前移”的兜底：
+    # “本月实收和上月对比”里既有“本月”又有“上月”，若先走兜底会把整个期间前移成上月再比较，
+    # 导致“本月 vs 上月”被算成“上月 vs 上上月”。对比分支自己解析两个时间区间。
+    compare_periods = _parse_compare_periods(text, period)
+    if compare_periods:
+        return _answer_period_compare(db, ctx, scope, period, compare_periods)
     target = _shift_to_last_month(period) if ("上月" in text or "上个月" in text) else period
     hit = [w for w in WHITELIST if w in text]
     if not hit:
@@ -181,6 +187,22 @@ def _parse_compare_periods(text: str, anchor: Period) -> tuple[Period, Period] |
             stripped = stripped.replace(noise, "")
         if "比" not in stripped:
             return None
+    # 比较词位置必须晚于第一个时间词：避免“和上月相比，本月…”、“本月实收和上月对比”这类
+    # 先说时间词、后说比较词的句式被拆成两个时间区间；只保留时间词之后出现的比较词
+    first_time_pos = min(
+        (pos for words, _offset, _label in _MONTH_WORDS for w in words if (pos := text.find(w)) >= 0),
+        default=-1,
+    )
+    if first_time_pos >= 0:
+        tail = text[first_time_pos:]
+        if not any(k in tail for k in ("同比", "环比", "对比", "相比", "比上")):
+            if "比" not in tail:
+                return None
+            stripped_tail = tail
+            for noise in ("比如", "比较", "比例", "占比", "比重", "性价比"):
+                stripped_tail = stripped_tail.replace(noise, "")
+            if "比" not in stripped_tail:
+                return None
 
     found: list[tuple[int, Period]] = []
     remaining = text
@@ -209,18 +231,45 @@ def _parse_compare_periods(text: str, anchor: Period) -> tuple[Period, Period] |
             uniq.append((pos, p))
 
     if len(uniq) >= 2:
+        # 只取最先出现的两个时间词作为对比双方：第三个时间段（如“比上月和去年同月”）
+        # 超出当前对比白名单的表达能力，忽略它而不是错误配对
         (a_pos, a), (b_pos, b) = uniq[0], uniq[1]
         between = text[a_pos:b_pos]
         # “A 比 B”：A 是 target（被比较）、B 是 base（基准）；
-        # 若中间只有“对比/相比/环比”等无方向词，则按出现顺序 A=base、B=target
-        if "比" in between and "对比" not in between and "相比" not in between:
+        # 若区间里是“对比/相比/环比”等无方向词，则按出现顺序 A=base、B=target。
+        # 判断前先把无方向词从 between 里剔除：否则“本月…和上月对比”中的“对比”里含“比”，
+        # 会被误判成方向词把 A/B 对调，输出“上月 vs 本月 +27.7%”（方向相反）。
+        directional = between
+        for neutral in ("对比", "相比", "环比", "同比", "比较", "比例", "比如"):
+            directional = directional.replace(neutral, "")
+        if "比" in directional:
+            # “A 比 B”：A 是被比较对象(target)，B 是基准(base)
             return b, a
-        return a, b
+        # 无方向句式（“A 和 B 对比”）：语义上以先出现的 A 为被比较对象(target)、后出现的 B 为基准(base)，
+        # 即“本月实收和上月对比”读作“本月较上月”，与口语理解一致。
+        return b, a
     if len(uniq) == 1 and ("同比" in text or "环比" in text):
         cur = uniq[0][1]
-        other = cur.previous_year() if "同比" in text else cur.previous()
+        # 单时间词 + 同比/环比：按“整月/整段”取邻期，而不是按天数等长滑动。
+        # 用 cur.previous() 会把“上月(11月整月)”的环比算成 10-02~10-31（少一天）导致口径错位；
+        # 这里按自然月对齐：整月（起止都在月初/月末）取上一个/去年同月；非整月（如本月截至 cutoff）取相同日数区间。
+        if _is_full_month(cur):
+            from app.services.common import month_end, month_start, shift_month
+
+            offset = -12 if "同比" in text else -1
+            month = shift_month(cur.end.strftime("%Y-%m"), offset)
+            other = Period(month_start(month), month_end(month), "同比区间" if "同比" in text else "环比区间")
+        else:
+            other = cur.previous_year() if "同比" in text else cur.previous()
         return other, cur
     return None
+
+
+def _is_full_month(period: Period) -> bool:
+    """判断期间是否正好是一个完整自然月（起于 1 号、止于该月最后一天）。"""
+    from app.services.common import month_end
+
+    return period.start.day == 1 and period.end == month_end(period.end.strftime("%Y-%m"))
 
 
 def _label(period: Period) -> str:
@@ -232,6 +281,9 @@ def _answer_period_compare(
     db: Session, ctx: UserContext, scope: ResolvedScope, anchor: Period, periods: tuple[Period, Period]
 ) -> dict:
     """按两个时间区间对比白名单指标：实收/客流/人均/折扣率。"""
+    # 约定：periods = (base 基准期, target 对比期)，变化 = (target - base) / base。
+    # summary 固定“base → target”语序并写明两个期别标签，避免“本月 13,801,318 元，上月 17,626,004 元”
+    # 这种先后混淆读反方向；表格列顺序也按 base 在左、target 在右。
     base, target = periods
     cur = agg.aggregate_sales(db, scope.store_ids, target)
     prev = agg.aggregate_sales(db, scope.store_ids, base)
@@ -248,8 +300,8 @@ def _answer_period_compare(
     return {
         "answerable": True,
         "summary": (
-            f"{_label(target)} 实收 {cur.net:,.0f} 元，{_label(base)} {prev.net:,.0f} 元，"
-            f"实收较基期 {_pct(growth(cur.net, prev.net))}。"
+            f"{_label(target)} 实收 {cur.net:,.0f} 元，{_label(base)} 实收 {prev.net:,.0f} 元，"
+            f"{_label(target)}较{_label(base)} {_pct(growth(cur.net, prev.net))}。"
         ),
         "table": _table(
             [

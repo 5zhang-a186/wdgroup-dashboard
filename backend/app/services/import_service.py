@@ -117,7 +117,7 @@ TEMPLATES: dict[str, Template] = {
             Column("配送费", "ship_fee", kind="float", required=False),
         ],
         sample=[
-            {"门店ID": "S0101", "平台ID": "P_MEITUAN", "日期": "2026-12-18",
+            {"门店ID": "S0101", "平台ID": "MT", "日期": "2026-12-18",
              "食材成本": "5200", "包装成本": "860", "佣金": "1450", "配送费": "620"},
         ],
     ),
@@ -136,7 +136,7 @@ TEMPLATES: dict[str, Template] = {
             Column("已结算净销售额", "net_sales_settled", kind="float"),
         ],
         sample=[
-            {"门店ID": "S0204", "平台ID": "P_ELEME", "月份": "2026-11",
+            {"门店ID": "S0204", "平台ID": "ELM", "月份": "2026-11",
              "佣金": "12000", "配送费": "4800", "已结算净销售额": "168000"},
         ],
     ),

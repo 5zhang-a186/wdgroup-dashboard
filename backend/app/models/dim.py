@@ -50,7 +50,12 @@ class DimStore(Base):
     delivery_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     cost_coverage: Mapped[float] = mapped_column(Numeric(5, 4), default=1)  # 成本覆盖率，用于“待补”判定
     scale: Mapped[float] = mapped_column(Numeric(6, 3), default=1)         # 门店体量系数（演示数据用）
-    src_code: Mapped[str | None] = mapped_column(String(32), unique=True)
+    src_code: Mapped[str | None] = mapped_column(String(32), unique=True)  # 源系统门店编码（内部 POS 编码，如 POS-S0101）
+    # 商户中心（vip.canqihulian.com，思迅天店 SaaS）的 8 位店铺ID，如 40144820。
+    # 用途：商户中心“收银汇总/商品销售排行/外卖佣金”等导出文件只有店铺ID、没有看板门店编号，
+    # 对账或导入时靠它把外部文件落到 dim_store.store_id。
+    # 约束：仅收录商户中心店铺管理页可见的门店；停用/禁用门店的ID被页面遮挡时置 NULL（唯一索引允许多个 NULL）。
+    mch_store_id: Mapped[str | None] = mapped_column(String(16), unique=True)
 
 
 class DimPlatform(Base):

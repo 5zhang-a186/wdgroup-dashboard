@@ -173,6 +173,18 @@ def store_ranking(
         p = prev.get(sid)
         y = prior_year.get(sid)
         if c is None:
+            # 停用/闭店门店（商户中心禁用，无事实数据）单列一行：排行里保持可见并标“闭店”，
+            # 而不是静默消失——否则读者会以为门店清单少了几家；数值一律 0，不参与合计与同比。
+            # 覆盖“期间内无事实数据 + 档案 status=closed”的全部情形（如闭店日期早于数据起点）
+            if s.get("status") == "closed":
+                rows.append({
+                    "store_id": sid, "store_name": s["store_name"],
+                    "brand_id": s["brand_id"], "brand_name": s["brand_name"],
+                    "region_id": s["region_id"], "region_name": s["region_name"],
+                    "net_amount": 0.0, "gross_amount": 0.0, "discount_amount": 0.0,
+                    "guest_count": 0, "order_count": 0, "ticket": None, "disc_rate": None,
+                    "yoy": None, "mom": None, "comparable": False, "status": "闭店",
+                })
             continue
         row = {
             "store_id": sid,
@@ -208,8 +220,13 @@ def store_ranking(
 
 
 def _store_status(store: dict, net: float) -> str:
-    """门店状态文案。"""
-    if store["close_date"] and store["close_date"] < date.today():
+    """门店状态文案。
+
+    优先看门店档案 status：商户中心“禁用/闭店”的门店在看板统一标“闭店”，
+    即使所选期间早于闭店日期（期间内可能有历史流水），也提示该店已不再经营，
+    避免读者拿停用门店的历史数据做当前判断。
+    """
+    if store.get("status") == "closed" or (store["close_date"] and store["close_date"] < date.today()):
         return "闭店"
     if net <= 0:
         return "无数据"

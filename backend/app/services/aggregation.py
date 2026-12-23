@@ -53,6 +53,7 @@ def load_store_map(db: Session) -> dict[str, dict]:
             DimStore.status,
             DimStore.delivery_enabled,
             DimStore.cost_coverage,
+            DimStore.mch_store_id,
         )
         .join(DimBrand, DimBrand.brand_id == DimStore.brand_id)
         .join(DimRegion, DimRegion.region_id == DimStore.region_id)
@@ -73,6 +74,7 @@ def load_store_map(db: Session) -> dict[str, dict]:
             "status": r.status,
             "delivery_enabled": bool(r.delivery_enabled),
             "cost_coverage": float(r.cost_coverage or 0),
+            "mch_store_id": r.mch_store_id,
         }
     return result
 
@@ -710,7 +712,12 @@ def comparable_stores(
     for sid in store_ids:
         s = stores[sid]
         reason = None
-        if s["open_date"] and s["open_date"] > prior.end:
+        if s["status"] == "closed":
+            # 商户中心禁用/闭店的门店一律不参与同比：禁用门店无事实数据，
+            # 即使所选期间早于闭店日期也不应把“停用门店 0 流水”带进基期/本期；
+            # 这一条放在开业日期判断之前，保证闭店原因优先展示
+            reason = "门店已停用/闭店"
+        elif s["open_date"] and s["open_date"] > prior.end:
             reason = "基期未开业（新店，不可比）"
         elif s["close_date"] and s["close_date"] < period.start:
             reason = "本期前已闭店"

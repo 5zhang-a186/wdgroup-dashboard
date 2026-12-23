@@ -126,7 +126,7 @@ watch(
 
     <span class="label">品牌</span>
     <el-select v-model="store.brand" size="small" style="width: 130px" :disabled="lockedBrand" :title="lockedHint" @change="onBrandChange">
-      <el-option label="四品牌" value="ALL" />
+      <el-option label="全部品牌" value="ALL" />
       <el-option
         v-for="brand in store.dict?.brands || []"
         :key="brand.id"
