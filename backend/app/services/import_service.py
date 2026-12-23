@@ -203,6 +203,33 @@ def template_csv(code: str) -> bytes:
     return ("\ufeff" + buffer.getvalue()).encode("utf-8")
 
 
+def template_xlsx(code: str) -> bytes:
+    """生成模板 Excel（.xlsx，表头 + 示例行），便于直接下载后填写。
+
+    与 CSV 模板内容一致；多一个浅色表头样式，方便用户辨认第一行是表头。
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    template = TEMPLATES[code]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "导入模板"
+    ws.append([c.key for c in template.columns])
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill("solid", fgColor="EEF4FB")
+    for row in template.sample:
+        ws.append([row.get(c.key, "") for c in template.columns])
+    # 列宽自适应，避免中文表头显示成 ###
+    for idx, column in enumerate(template.columns, start=1):
+        ws.column_dimensions[ws.cell(row=1, column=idx).column_letter].width = max(12, len(column.key) * 2 + 4)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
 # ---------------------------------------------------------------- 解析与校验
 
 
@@ -216,6 +243,61 @@ class RowError:
 class _ParsedRow:
     row_no: int
     values: dict
+
+
+# 允许上传的文件后缀：Excel（.xlsx/.xlsm）走 openpyxl 解析，其余按文本解析
+EXCEL_SUFFIXES = (".xlsx", ".xlsm")
+
+
+def _parse_excel(content: bytes) -> tuple[list[str], list[dict]]:
+    """解析 Excel 第一个工作表。返回 (表头, 数据行字典列表)，与 CSV 解析结果结构一致。
+
+    优先按“字符串单元格”取值：Excel 里日期/数字可能是 datetime/float，需要转成文本再交给
+    后面的统一类型转换（_to_date / _to_month / int(float(...))），避免手工判断类型。
+    """
+    from openpyxl import load_workbook
+
+    try:
+        wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    except Exception as exc:  # noqa: BLE001 - openpyxl 的异常类型较多，统一转成用户可读提示
+        raise ValueError("Excel 文件无法读取，请确认是 .xlsx 格式且未损坏") from exc
+    try:
+        ws = wb.active
+        if ws is None:
+            raise ValueError("Excel 文件为空或缺少工作表")
+        rows_iter = ws.iter_rows(values_only=True)
+        header_row = next(rows_iter, None)
+        if not header_row or not any(v is not None and str(v).strip() for v in header_row):
+            raise ValueError("Excel 文件为空或缺少表头")
+        header = [("" if v is None else str(v)).strip() for v in header_row]
+        # 去掉尾部多余空列（Excel 常见：保存时带出空白列）
+        while header and not header[-1]:
+            header.pop()
+
+        def cell_text(value) -> str:
+            if value is None:
+                return ""
+            if isinstance(value, datetime):
+                # Excel 日期单元格读出来是 datetime，按导入模板约定输出 YYYY-MM-DD
+                return value.strftime("%Y-%m-%d")
+            if isinstance(value, date):
+                return value.strftime("%Y-%m-%d")
+            if isinstance(value, float) and value.is_integer():
+                # 38600.0 这类整数型浮点按整数文本输出，避免日期/门店ID 被写成 “.0”
+                return str(int(value))
+            return str(value).strip()
+
+        rows: list[dict] = []
+        for raw in rows_iter:
+            cleaned = {}
+            for i, key in enumerate(header):
+                value = raw[i] if i < len(raw) else None
+                cleaned[key] = cell_text(value)
+            if any(cleaned.values()):
+                rows.append(cleaned)
+        return header, rows
+    finally:
+        wb.close()
 
 
 def _parse_csv(content: bytes) -> tuple[list[str], list[dict]]:
@@ -239,6 +321,17 @@ def _parse_csv(content: bytes) -> tuple[list[str], list[dict]]:
         if any(cleaned.values()):
             rows.append(cleaned)
     return header, rows
+
+
+def _parse_file(file_name: str, content: bytes) -> tuple[list[str], list[dict]]:
+    """按文件名称分派：Excel 文件用 Excel 解析，其余按 CSV 文本解析。"""
+    lowered = (file_name or "").lower()
+    if lowered.endswith(EXCEL_SUFFIXES):
+        return _parse_excel(content)
+    # 旧版 .xls 不被 openpyxl 支持；直接给出明确指引，避免用户误以为文件损坏
+    if lowered.endswith(".xls"):
+        raise ValueError("暂不支持旧版 .xls 文件，请在 Excel 中“另存为” .xlsx 后重新上传")
+    return _parse_csv(content)
 
 
 def _to_date(text: str) -> date:
@@ -478,7 +571,7 @@ def preview_import(
     template = TEMPLATES.get(template_code)
     if template is None:
         raise KeyError(f"未知导入模板：{template_code}")
-    header, rows = _parse_csv(content)
+    header, rows = _parse_file(file_name, content)
     missing_cols = _check_header(template, header)
     if missing_cols:
         return {
@@ -526,7 +619,7 @@ def submit_import(
     template = TEMPLATES.get(template_code)
     if template is None:
         raise KeyError(f"未知导入模板：{template_code}")
-    header, rows = _parse_csv(content)
+    header, rows = _parse_file(file_name, content)
     missing_cols = _check_header(template, header)
     if missing_cols:
         raise ValueError(f"缺少必需列：{'、'.join(missing_cols)}")

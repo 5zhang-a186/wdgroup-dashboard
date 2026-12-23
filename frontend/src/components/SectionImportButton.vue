@@ -91,15 +91,18 @@ async function open() {
   }
 }
 
-function downloadTemplate() {
-  if (template.value) window.open(api.importTemplateUrl(template.value.code), '_blank')
+function downloadTemplate(format: 'csv' | 'xlsx' = 'csv') {
+  if (template.value) window.open(api.importTemplateUrl(template.value.code, format), '_blank')
 }
+
+/** 允许上传的文件后缀：Excel（.xlsx/.xlsm）与文本 CSV/TXT */
+const ALLOWED_SUFFIX = /\.(csv|txt|xlsx|xlsm)$/i
 
 function onFileChange(uploadFile: any) {
   const raw = uploadFile.raw as File | undefined
   if (!raw) return
-  if (!/\.(csv|txt)$/i.test(raw.name)) {
-    ElMessage.warning('请上传 CSV 文件（Excel 可“另存为 CSV”）')
+  if (!ALLOWED_SUFFIX.test(raw.name)) {
+    ElMessage.warning('请上传 Excel（.xlsx）或 CSV 文件')
     return
   }
   file.value = raw
@@ -214,14 +217,15 @@ async function runSubmit() {
         </table>
 
         <div class="imp-actions">
-          <el-button size="small" @click="downloadTemplate">下载模板 CSV</el-button>
+          <el-button size="small" @click="downloadTemplate('xlsx')">下载模板 Excel</el-button>
+          <el-button size="small" @click="downloadTemplate('csv')">下载模板 CSV</el-button>
           <el-upload
             :auto-upload="false"
             :show-file-list="false"
-            accept=".csv,.txt"
+            accept=".xlsx,.xlsm,.csv,.txt"
             :on-change="onFileChange"
           >
-            <el-button type="primary" size="small">选择 CSV 文件</el-button>
+            <el-button type="primary" size="small">选择文件</el-button>
           </el-upload>
           <span v-if="file" class="imp-file">{{ file.name }}</span>
           <el-button size="small" :disabled="!file" :loading="previewing" @click="runPreview">

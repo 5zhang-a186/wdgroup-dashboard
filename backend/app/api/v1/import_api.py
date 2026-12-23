@@ -38,23 +38,36 @@ def templates() -> dict:
 
 
 @router.get("/templates/{code}/file")
-def template_file(code: str):
-    """下载模板 CSV（表头 + 示例行）。"""
+def template_file(code: str, format: str = "csv"):
+    """下载模板文件（表头 + 示例行）。
+
+    format=csv（默认）或 xlsx；两者内容一致，用户可按习惯选择 Excel 或 CSV 填写。
+    """
     if code not in import_service.TEMPLATES:
         raise HTTPException(status_code=404, detail=f"未知导入模板：{code}")
-    content = import_service.template_csv(code)
     template = import_service.TEMPLATES[code]
     from urllib.parse import quote
     from fastapi.responses import Response
 
-    file_name = f"WD导入模板_{template.name}.csv"
+    fmt = (format or "csv").lower()
+    if fmt == "xlsx":
+        content = import_service.template_xlsx(code)
+        file_name = f"WD导入模板_{template.name}.xlsx"
+        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    elif fmt == "csv":
+        content = import_service.template_csv(code)
+        file_name = f"WD导入模板_{template.name}.csv"
+        media_type = "text/csv; charset=utf-8"
+    else:
+        raise HTTPException(status_code=400, detail="模板格式仅支持 csv 或 xlsx")
+
     headers = {
         "Content-Disposition": (
-            f"attachment; filename=\"wd_template_{code}.csv\"; "
+            f"attachment; filename=\"wd_template_{code}.{fmt}\"; "
             f"filename*=UTF-8''{quote(file_name)}"
         )
     }
-    return Response(content=content, media_type="text/csv; charset=utf-8", headers=headers)
+    return Response(content=content, media_type=media_type, headers=headers)
 
 
 @router.post("/preview")

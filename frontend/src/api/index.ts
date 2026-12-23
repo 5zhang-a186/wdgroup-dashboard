@@ -98,7 +98,9 @@ export const api = {
     }>>(http.get('/imports/templates')),
 
   /** 下载导入模板 CSV */
-  importTemplateUrl: (code: string) => `/api/v1/imports/templates/${code}/file`,
+  /** 模板下载地址；format 可选 csv（默认）或 xlsx */
+  importTemplateUrl: (code: string, format: 'csv' | 'xlsx' = 'csv') =>
+    `/api/v1/imports/templates/${code}/file?format=${format}`,
 
   /** 导入校验预览（不落库） */
   importPreview: (templateCode: string, file: File) => {

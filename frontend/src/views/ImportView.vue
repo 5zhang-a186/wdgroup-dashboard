@@ -12,7 +12,7 @@
  * 重点是下方「导入记录」（批次号、操作人、成功/失败行数、错误明细）供审计回溯。
  *
  * 流程分两步，避免填错一格污染整批数据：
- *   选择模板 → 下载模板 CSV → 上传文件 → 校验预览（不落库，逐行报错）→ 确认提交入库。
+ *   选择模板 → 下载模板 Excel / CSV → 上传文件 → 校验预览（不落库，逐行报错）→ 确认提交入库。
  * 提交后会写一条导入批次记录，并刷新概览页的“数据更新时间”。
  *
  * 权限：仅市场部 / 财务 / 管理员可导入，其他角色在后端会被 403 拒绝，这里直接提示。
@@ -103,18 +103,20 @@ function selectTemplate(code: string) {
   errorMsg.value = ''
 }
 
-/** 下载模板 CSV：直接新窗口打开后端地址 */
-function downloadTemplate() {
+/** 下载模板：Excel 或 CSV，直接新窗口打开后端地址 */
+function downloadTemplate(format: 'csv' | 'xlsx' = 'csv') {
   if (!selected.value) return
-  window.open(api.importTemplateUrl(selected.value.code), '_blank')
+  window.open(api.importTemplateUrl(selected.value.code, format), '_blank')
 }
+
+/** 允许上传的文件后缀：Excel（.xlsx/.xlsm）与文本 CSV/TXT */
+const ALLOWED_SUFFIX = /\.(csv|txt|xlsx|xlsm)$/i
 
 function onFileChange(uploadFile: any) {
   const raw = uploadFile.raw as File | undefined
   if (!raw) return
-  // 仅接受 CSV / TXT，模板固定为 UTF-8 CSV
-  if (!/\.(csv|txt)$/i.test(raw.name)) {
-    ElMessage.warning('请上传 CSV 文件（Excel 可“另存为 CSV”）')
+  if (!ALLOWED_SUFFIX.test(raw.name)) {
+    ElMessage.warning('请上传 Excel（.xlsx）或 CSV 文件')
     return
   }
   file.value = raw
@@ -250,7 +252,8 @@ onMounted(async () => {
         <div class="import-main">
           <PanelCard v-if="selected" :title="selected.name" hint="列名固定，按表头匹配，列顺序可变">
             <template #actions>
-              <el-button size="small" @click="downloadTemplate">下载模板 CSV</el-button>
+              <el-button size="small" @click="downloadTemplate('xlsx')">下载模板 Excel</el-button>
+              <el-button size="small" @click="downloadTemplate('csv')">下载模板 CSV</el-button>
             </template>
 
             <div class="tpl-meta">
@@ -292,13 +295,13 @@ onMounted(async () => {
               <el-upload
                 :auto-upload="false"
                 :show-file-list="false"
-                accept=".csv,.txt"
+                accept=".xlsx,.xlsm,.csv,.txt"
                 :on-change="onFileChange"
               >
-                <el-button type="primary">选择 CSV 文件</el-button>
+                <el-button type="primary">选择文件</el-button>
               </el-upload>
               <span v-if="file" class="file-name">{{ file.name }}（{{ (file.size / 1024).toFixed(1) }} KB）</span>
-              <span v-else class="file-hint">支持 .csv / .txt，UTF-8 编码</span>
+              <span v-else class="file-hint">支持 .xlsx（Excel）或 .csv / .txt（UTF-8 编码）</span>
               <el-button v-if="file" link @click="clearFile">清除</el-button>
               <div style="flex: 1"></div>
               <el-button :disabled="!file" :loading="previewing" @click="runPreview">校验预览</el-button>
