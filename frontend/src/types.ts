@@ -377,6 +377,11 @@ export interface ImportPreview {
   error_rows: number
   errors: Array<{ row_no: number; message: string }>
   preview: Array<Record<string, any>>
+  /** 派生列（由系统按公式算好）的列名与每行计算值，用于“系统计算”展示 */
+  computed?: {
+    columns: string[]
+    rows: Array<Record<string, any>>
+  }
 }
 
 export interface ImportSubmitResult {

@@ -41,6 +41,31 @@ const result = ref<ImportSubmitResult | null>(null)
 const errorMsg = ref('')
 
 /**
+ * 预览表要展示的行：派生列（如“实收”）以系统算好的值覆盖文件里可能为空/可能填错的旧值，
+ * 让用户在“校验预览”这一步直接看到“系统自动计算的结果”，而不是自己手填的原始值。
+ * 后端 computed.columns 是 CSV 表头（中文列名），需映射回字段名再写进行数据。
+ */
+const previewRows = computed<Array<Record<string, any>>>(() => {
+  const rows = preview.value?.preview ?? []
+  const computedKeys = preview.value?.computed?.columns ?? []
+  if (!computedKeys.length) return rows
+  const fieldOf = (key: string) => template.value?.columns.find((c) => c.key === key)?.field || key
+  const computedByRow = new Map<number, Record<string, any>>()
+  for (const item of preview.value?.computed?.rows ?? []) {
+    computedByRow.set(item.row_no, item)
+  }
+  return rows.map((row, idx) => {
+    const merged = { ...row }
+    for (const key of computedKeys) {
+      const field = fieldOf(key)
+      const computedRow = computedByRow.get(merged.row_no as number) ?? computedByRow.get(idx + 1)
+      if (computedRow && computedRow[field] !== undefined) merged[field] = computedRow[field]
+    }
+    return merged
+  })
+})
+
+/**
  * 打开弹窗时懒加载模板（列名/示例/说明都来自后端唯一来源）。
  * 无导入权限时按钮仍显示（入口可发现），但点击只提示如何切换角色，不打开弹窗。
  */
@@ -174,8 +199,15 @@ async function runSubmit() {
           </thead>
           <tbody>
             <tr v-for="col in template.columns" :key="col.key">
-              <td><code>{{ col.key }}</code></td>
-              <td>{{ col.required ? '必填' : '选填' }}</td>
+              <td>
+                <code>{{ col.key }}</code>
+                <span v-if="col.derived" class="imp-derived-tag">系统计算</span>
+                <div v-if="col.derived && col.formula" class="imp-formula">{{ col.formula }}</div>
+              </td>
+              <td>
+                <template v-if="col.derived">不用填</template>
+                <template v-else>{{ col.required ? '必填' : '选填' }}</template>
+              </td>
               <td>{{ KIND_LABEL[col.kind] || col.kind }}</td>
             </tr>
           </tbody>
@@ -211,14 +243,19 @@ async function runSubmit() {
             </div>
           </div>
           <template v-if="preview.valid_rows > 0">
-            <el-table :data="preview.preview.slice(0, 5)" size="small" max-height="200" class="imp-preview">
+            <el-table :data="previewRows" size="small" max-height="200" class="imp-preview">
               <el-table-column
                 v-for="col in template.columns"
                 :key="col.field"
                 :prop="col.field"
-                :label="col.key"
-                min-width="110"
-              />
+                :label="col.derived ? `${col.key}（系统计算）` : col.key"
+                min-width="120"
+              >
+                <template #default="{ row }">
+                  <span v-if="col.derived" class="imp-computed">{{ row[col.field] ?? '—' }}</span>
+                  <template v-else>{{ row[col.field] ?? '' }}</template>
+                </template>
+              </el-table-column>
             </el-table>
             <div class="imp-submit">
               <el-button type="primary" :loading="submitting" @click="runSubmit">
@@ -334,6 +371,29 @@ async function runSubmit() {
 
 .imp-col-table code {
   color: var(--accent, #2f6fed);
+}
+
+.imp-derived-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #1f5fbf;
+  background: #eef6ff;
+  border: 1px solid #cfe2fb;
+  border-radius: 3px;
+}
+
+.imp-formula {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #8a94a6;
+}
+
+.imp-computed {
+  color: #1f5fbf;
+  font-weight: 600;
 }
 
 .imp-actions {

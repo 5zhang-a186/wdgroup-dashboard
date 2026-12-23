@@ -35,7 +35,15 @@ type TemplateItem = {
   name: string
   description: string
   // key 是 CSV 表头（中文列名），field 是字段名（预览行数据的键）
-  columns: Array<{ key: string; field: string; required: boolean; kind: string }>
+  // derived=true 的列由系统按 formula 自动计算，文件里不用填
+  columns: Array<{
+    key: string
+    field: string
+    required: boolean
+    kind: string
+    derived?: boolean
+    formula?: string
+  }>
   sample: Array<Record<string, string>>
 }
 
@@ -52,6 +60,30 @@ const preview = ref<ImportPreview | null>(null)
 const result = ref<ImportSubmitResult | null>(null)
 const errorMsg = ref('')
 const batches = ref<ImportBatch[]>([])
+
+/**
+ * 预览表展示的行：把“系统计算”的派生列（如 实收 = 流水 − 优惠）用后端算好的值覆盖，
+ * 用户看到的永远是系统将写入数据库的结果，而不是文件里可能乱填的值。
+ */
+const previewRows = computed<Array<Record<string, any>>>(() => {
+  const rows = preview.value?.preview ?? []
+  const computedKeys = preview.value?.computed?.columns ?? []
+  if (!computedKeys.length) return rows
+  const fieldOf = (key: string) => selected.value?.columns.find((c) => c.key === key)?.field || key
+  const computedByRow = new Map<number, Record<string, any>>()
+  for (const item of preview.value?.computed?.rows ?? []) {
+    computedByRow.set(item.row_no, item)
+  }
+  return rows.map((row, idx) => {
+    const merged = { ...row }
+    for (const key of computedKeys) {
+      const field = fieldOf(key)
+      const computedRow = computedByRow.get(merged.row_no as number) ?? computedByRow.get(idx + 1)
+      if (computedRow && computedRow[field] !== undefined) merged[field] = computedRow[field]
+    }
+    return merged
+  })
+})
 const batchesLoading = ref(false)
 
 /** 类型名转中文，便于阅读 */
@@ -233,8 +265,15 @@ onMounted(async () => {
                 </thead>
                 <tbody>
                   <tr v-for="col in selected.columns" :key="col.key">
-                    <td><code>{{ col.key }}</code></td>
-                    <td>{{ col.required ? '必填' : '选填' }}</td>
+                    <td>
+                      <code>{{ col.key }}</code>
+                      <span v-if="col.derived" class="derived-tag">系统计算</span>
+                      <div v-if="col.derived && col.formula" class="formula-text">{{ col.formula }}</div>
+                    </td>
+                    <td>
+                      <template v-if="col.derived">不用填</template>
+                      <template v-else>{{ col.required ? '必填' : '选填' }}</template>
+                    </td>
                     <td>{{ KIND_LABEL[col.kind] || col.kind }}</td>
                   </tr>
                 </tbody>
@@ -284,14 +323,19 @@ onMounted(async () => {
 
               <template v-if="preview.valid_rows > 0">
                 <div class="prev-title mt12">数据预览（前 10 行，格式已校验通过）</div>
-                <el-table :data="preview.preview.slice(0, 10)" size="small" max-height="320">
+                <el-table :data="previewRows" size="small" max-height="320">
                   <el-table-column
                     v-for="col in selected.columns"
                     :key="col.field"
                     :prop="col.field"
-                    :label="col.key"
+                    :label="col.derived ? `${col.key}（系统计算）` : col.key"
                     min-width="120"
-                  />
+                  >
+                    <template #default="{ row }">
+                      <span v-if="col.derived" class="computed-val">{{ row[col.field] ?? '—' }}</span>
+                      <template v-else>{{ row[col.field] ?? '' }}</template>
+                    </template>
+                  </el-table-column>
                 </el-table>
                 <div class="submit-row">
                   <el-button type="primary" :loading="submitting" @click="runSubmit">
@@ -424,6 +468,29 @@ onMounted(async () => {
 .col-table code {
   font-size: 12px;
   color: var(--accent);
+}
+
+.derived-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #1f5fbf;
+  background: #eef6ff;
+  border: 1px solid #cfe2fb;
+  border-radius: 3px;
+}
+
+.formula-text {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.computed-val {
+  color: #1f5fbf;
+  font-weight: 600;
 }
 
 .sample-box {

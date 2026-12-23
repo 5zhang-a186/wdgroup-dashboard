@@ -39,12 +39,19 @@ from app.models.fact import (
 
 @dataclass(slots=True)
 class Column:
-    """模板列定义。"""
+    """模板列定义。
+
+    derived=True 表示该列不是用户必填项，而是由系统按 formula 计算得出的派生字段：
+    文件里可以不填（甚至整列不出现），校验/入库时统一重算并覆盖旧值。
+    这样避免让用户手填“实收”这类由其他列算出来的值，也杜绝“手填值与公式对不上”。
+    """
 
     key: str          # CSV 表头（同时是字段中文名，便于人工填写）
     field: str        # 对应 ORM 字段名
     required: bool = True
     kind: str = "str"  # str / date / month / int / float
+    derived: bool = False   # 是否由系统计算得出（用户可不填）
+    formula: str = ""       # 派生公式的展示文案，如“流水 − 优惠金额”
 
 
 @dataclass(slots=True)
@@ -79,19 +86,20 @@ TEMPLATES: dict[str, Template] = {
     "sales_patch": Template(
         code="sales_patch",
         name="营业数据补录（按门店×日）",
-        description="补录/修正某天某店的流水、优惠、实收、客流、订单数。实收应为流水减优惠，导入前请自行核对。",
+        description="补录/修正某天某店的流水、优惠、客流、订单数。实收 = 流水 − 优惠金额，由系统自动计算，"
+                    "文件里不用填（即使填了也会按公式重算覆盖）。",
         columns=[
             Column("门店ID", "store_id"),
             Column("日期", "biz_date", kind="date"),
             Column("流水", "gross_amount", kind="float"),
             Column("优惠金额", "discount_amount", kind="float"),
-            Column("实收", "net_amount", kind="float"),
+            Column("实收", "net_amount", kind="float", derived=True, formula="流水 − 优惠金额"),
             Column("客流", "guest_count", kind="int"),
             Column("订单数", "order_count", kind="int"),
         ],
         sample=[
             {"门店ID": "S0203", "日期": "2026-12-18", "流水": "38600", "优惠金额": "5200",
-             "实收": "33400", "客流": "412", "订单数": "268"},
+             "实收": "", "客流": "412", "订单数": "268"},
         ],
     ),
     "delivery_cost": Template(
@@ -123,11 +131,13 @@ TEMPLATES: dict[str, Template] = {
             Column("月份", "month", kind="month"),
             Column("佣金", "commission", kind="float"),
             Column("配送费", "ship_fee", kind="float"),
-            Column("结算额", "net_sales_settled", kind="float"),
+            # 已结算净销售额（扣费后贡献率的分母），是平台账单的原始口径，不是靠本表其他列算出来的，
+            # 所以保留为用户填写
+            Column("已结算净销售额", "net_sales_settled", kind="float"),
         ],
         sample=[
             {"门店ID": "S0204", "平台ID": "P_ELEME", "月份": "2026-11",
-             "佣金": "12000", "配送费": "4800", "结算额": "168000"},
+             "佣金": "12000", "配送费": "4800", "已结算净销售额": "168000"},
         ],
     ),
     "review": Template(
@@ -166,7 +176,14 @@ def list_templates() -> list[dict]:
             "name": t.name,
             "description": t.description,
             "columns": [
-                {"key": c.key, "field": c.field, "required": c.required, "kind": c.kind}
+                {
+                    "key": c.key,
+                    "field": c.field,
+                    "required": c.required,
+                    "kind": c.kind,
+                    "derived": c.derived,
+                    "formula": c.formula,
+                }
                 for c in t.columns
             ],
             "sample": t.sample,
@@ -247,8 +264,16 @@ def _to_month(text: str) -> str:
 
 
 def _check_header(template: Template, header: list[str]) -> list[str]:
-    """表头校验：必需列必须存在，否则直接整批拒绝并说明缺了哪列。"""
-    missing = [c.key for c in template.columns if c.required and c.key not in header]
+    """表头校验：必需的输入列必须存在，否则直接整批拒绝并说明缺了哪列。
+
+    派生列（derived，如“实收”）由系统计算，缺失不影响导入——用户自己按“不填实收”的
+    想法删掉整列也能正常导入，校验时不会再报“缺少必需列：实收”。
+    """
+    missing = [
+        c.key
+        for c in template.columns
+        if c.required and not c.derived and c.key not in header
+    ]
     return missing
 
 
@@ -269,7 +294,8 @@ def _validate_rows(
         for column in template.columns:
             text = raw.get(column.key, "").strip()
             if not text:
-                if column.required:
+                # 派生列（如“实收”）由系统计算，文件里空着是正常的，不报“不能为空”
+                if column.required and not column.derived:
                     row_errors.append(f"{column.key} 不能为空")
                 else:
                     values[column.field] = None
@@ -296,15 +322,17 @@ def _validate_rows(
         if platform_id is not None and platform_id not in platforms:
             row_errors.append(f"平台ID {platform_id} 不存在")
 
-        # 业务约束
+        # 业务约束：实收是派生字段，由系统按“流水 − 优惠金额”计算，不再要求用户填写，
+        # 也不因用户手填的对不上而报错（以公式结果为准，见下）
         if template.code == "sales_patch" and not row_errors:
             gross = values.get("gross_amount") or 0
             discount = values.get("discount_amount") or 0
-            net = values.get("net_amount") or 0
             if discount > gross:
                 row_errors.append("优惠金额不得大于流水")
-            if abs((gross - discount) - net) > 0.01:
-                row_errors.append(f"实收({net}) 应等于 流水({gross}) − 优惠({discount})")
+            if discount < 0 or gross < 0:
+                row_errors.append("流水与优惠金额不能为负数")
+            # 无论文件里有没有填“实收”，一律用公式重算，保证与口径唯一来源一致
+            values["net_amount"] = round(gross - discount, 2)
 
         if row_errors:
             errors.append(RowError(index, "；".join(row_errors)))
@@ -462,9 +490,18 @@ def preview_import(
             "error_rows": len(rows),
             "errors": [{"row_no": 1, "message": f"缺少必需列：{'、'.join(missing_cols)}"}],
             "preview": [],
+            "computed": {},
         }
     stores, platforms = _load_dimensions(db)
     parsed, errors = _validate_rows(db, template, rows, stores, platforms)
+
+    computed_preview: list[dict] = []
+    for p in parsed[:5]:
+        item = {"row_no": p.row_no}
+        if template.code == "sales_patch":
+            item["net_amount"] = p.values.get("net_amount")
+        computed_preview.append(item)
+
     return {
         "template_code": template_code,
         "template_name": template.name,
@@ -474,6 +511,11 @@ def preview_import(
         "error_rows": len(errors),
         "errors": [{"row_no": e.row_no, "message": e.message} for e in errors[:50]],
         "preview": parsed[:5] and [p.values for p in parsed[:5]] or [],
+        # 派生列（系统自动算好的值）单独给一份，前端在预览表里以“系统计算”样式展示
+        "computed": {
+            "columns": [c.key for c in template.columns if c.derived],
+            "rows": computed_preview,
+        },
     }
 
 

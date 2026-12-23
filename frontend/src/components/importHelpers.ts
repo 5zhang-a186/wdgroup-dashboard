@@ -14,7 +14,15 @@ export type ImportTemplate = {
   name: string
   description: string
   // key 是 CSV 表头（中文列名），field 是字段名（预览行数据的键）
-  columns: Array<{ key: string; field: string; required: boolean; kind: string }>
+  // derived=true 表示该列由系统按 formula 自动计算，文件里可不填
+  columns: Array<{
+    key: string
+    field: string
+    required: boolean
+    kind: string
+    derived?: boolean
+    formula?: string
+  }>
   sample: Array<Record<string, string>>
 }
 
