@@ -258,7 +258,10 @@ def _parse_excel(content: bytes) -> tuple[list[str], list[dict]]:
     from openpyxl import load_workbook
 
     try:
-        wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        # 不能用 read_only=True：WPS/Excel 保存的部分 xlsx（如带筛选表头、自定义列宽）只写入了
+        # 不完整的 <dimension> 信息，只读模式会按错误的范围截断，只能读到第一列表头，
+        # 表现为“明明文件里有列有数据，却报缺少必需列”。非只读模式会按实际单元格读取。
+        wb = load_workbook(io.BytesIO(content), data_only=True)
     except Exception as exc:  # noqa: BLE001 - openpyxl 的异常类型较多，统一转成用户可读提示
         raise ValueError("Excel 文件无法读取，请确认是 .xlsx 格式且未损坏") from exc
     try:
