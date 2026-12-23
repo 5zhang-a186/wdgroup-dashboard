@@ -76,12 +76,13 @@ const marginOption = computed(() => {
     series: [
       {
         name: '毛利率',
-        data: trend.map((item) => (item.gross_margin === null ? null : item.gross_margin * 100)),
+        // percent:true 时图表库会自行乘 100 并拼百分号，这里必须传 0~1 的原始比率，否则会放大 100 倍
+        data: trend.map((item) => item.gross_margin),
         color: '#1f5fbf'
       },
       {
         name: '成本覆盖率',
-        data: trend.map((item) => (item.cost_coverage === null ? null : item.cost_coverage * 100)),
+        data: trend.map((item) => item.cost_coverage),
         color: '#B45309'
       }
     ],
