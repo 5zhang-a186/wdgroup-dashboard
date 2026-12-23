@@ -64,12 +64,20 @@ def resolve_scope(
         store = ctx.store_id
 
     # 2) 权限允许集合（当前仅门店级做强约束；品牌/区域通过上面的覆盖实现）
+    # 注意 allowed 必须用“权限”维度构造，而不是上面已被筛选值覆盖过的 brand/region，
+    # 否则受限账号在权限范围内再选品牌/区域时，allowed 会被收成子集而查不到数据。
     allowed: set[str] | None = None
     if ctx.store_id:
         allowed = {ctx.store_id}
     elif ctx.brand_id or ctx.region_id:
         allowed = set(
-            filter_store_ids(stores, brand=brand, region=region, store="ALL", allowed=None)
+            filter_store_ids(
+                stores,
+                brand=ctx.brand_id or "ALL",
+                region=ctx.region_id or "ALL",
+                store="ALL",
+                allowed=None,
+            )
         )
 
     store_ids = filter_store_ids(stores, brand=brand, region=region, store=store, allowed=allowed)

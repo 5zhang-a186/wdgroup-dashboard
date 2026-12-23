@@ -88,13 +88,16 @@ function openMemberDaily() {
 
       <PanelCard
         class="mt12"
-        title="重点账户（原“黄牛”账户）"
-        hint="按会员 ID 去重，默认脱敏"
+        title="重点账户"
+        hint="疑似黄牛账户：按月维护名单、按会员 ID 去重，默认脱敏"
         page="members"
         section="key_accounts"
         :sensitive="true"
       >
         <template #actions>
+          <el-tooltip content="重点账户指被市场部登记为疑似“黄牛/代购”的会员（高频套利、批量囤券），按月维护名单；页面默认脱敏展示，明细需单独授权。" placement="top" :show-after="200">
+            <span class="key-help">什么是黄牛？</span>
+          </el-tooltip>
           <el-button size="small" @click="openKeyAccounts">重点账户明细</el-button>
           <el-button size="small" @click="openMemberDaily">会员消费明细</el-button>
         </template>
@@ -157,5 +160,14 @@ function openMemberDaily() {
   font-size: 15px;
   font-weight: 600;
   margin-top: 2px;
+}
+
+.key-help {
+  font-size: 11px;
+  color: var(--accent);
+  border-bottom: 1px dashed var(--accent);
+  cursor: help;
+  margin-right: 2px;
+  white-space: nowrap;
 }
 </style>

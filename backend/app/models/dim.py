@@ -110,7 +110,7 @@ class DimActivity(Base):
 
 
 class BridgeKeyAccount(Base):
-    """重点账户名单（原“黄牛”），按月维护。"""
+    """重点账户名单（业务上即“疑似黄牛/代购”会员），按月维护；页面统称“重点账户”，不在字段里体现“黄牛”字样。"""
 
     __tablename__ = "bridge_key_account"
 

@@ -57,16 +57,18 @@ export const useFilterStore = defineStore('filters', {
     canViewMemberDetail(state) {
       return state.dict?.capabilities?.view_member_detail ?? false
     },
-    /** 被权限收窄后的门店列表（筛选器只显示可见门店） */
+    /**
+     * 被权限收窄后的门店列表（筛选器只显示可见门店）。
+     * 只按“被限定的维度”过滤：scope.brand/region 为 'ALL' 或 null 表示该维度不受限，不能拿来过滤。
+     */
     visibleStores(state) {
       const stores = state.dict?.stores ?? []
-      const restricted = state.dict?.scope?.restricted
-      if (!restricted) return stores
       const scope = state.dict?.scope
+      if (!scope?.restricted) return stores
       return stores.filter((s) => {
-        if (scope?.store && s.id !== scope.store) return false
-        if (scope?.brand && s.brand_id !== scope.brand) return false
-        if (scope?.region && s.region_id !== scope.region) return false
+        if (scope.store && scope.store !== 'ALL' && s.id !== scope.store) return false
+        if (scope.brand && scope.brand !== 'ALL' && s.brand_id !== scope.brand) return false
+        if (scope.region && scope.region !== 'ALL' && s.region_id !== scope.region) return false
         return true
       })
     }
@@ -84,8 +86,10 @@ export const useFilterStore = defineStore('filters', {
         // 权限收窄后，筛选值必须同步到允许范围，避免出现“筛了无权限门店”
         const scope = this.dict.scope
         if (this.dict.capabilities) {
-          if (this.brand !== 'ALL' && scope.restricted) this.brand = scope.brand
-          if (this.region !== 'ALL' && scope.restricted) this.region = scope.region
+          // 注意：scope.brand/region 在未限定该维度时值为 'ALL'（如区域负责人的 brand='ALL'），
+          // 只能在该维度真的被限定时才回写，否则会把用户选的品牌/区域筛掉。
+          if (scope.brand && scope.brand !== 'ALL' && this.brand !== scope.brand) this.brand = scope.brand
+          if (scope.region && scope.region !== 'ALL' && this.region !== scope.region) this.region = scope.region
           if (scope.store && this.store !== scope.store) this.store = scope.store
         }
         if (this.store !== 'ALL') {
@@ -147,7 +151,7 @@ export const useFilterStore = defineStore('filters', {
       this.region = target.region_id
     },
 
-    /** 回到集团视角（受权限限制时回到允许范围） */
+    /** 回到集团视角（受权限限制时回到允许范围；scope 未限定的维度是 'ALL'，原样即可） */
     backToGroup() {
       const scope = this.dict?.scope
       this.store = scope?.store || 'ALL'

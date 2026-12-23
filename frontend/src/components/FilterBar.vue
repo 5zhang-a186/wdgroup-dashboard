@@ -24,18 +24,45 @@ const showPlatform = computed(() => ['delivery', 'marketing'].includes(String(ro
 
 const visibleStores = computed(() => store.visibleStores)
 
-const lockedBrand = computed(() => !!store.dict?.scope?.restricted && !!store.dict?.scope?.brand)
-const lockedRegion = computed(() => !!store.dict?.scope?.restricted && !!store.dict?.scope?.region)
-const lockedStore = computed(() => !!store.dict?.scope?.store)
-
-/** 品牌变化：清空门店，区域保留 */
-function onBrandChange() {
-  store.store = 'ALL'
+/**
+ * scope 里未限定的维度，后端约定返回字符串 'ALL'（不是 null/""），所以判断必须用 isScopeLimited。
+ * 早期写成 `!!scope.brand` 会把所有角色的品牌/区域/门店都判成“锁定”，导致三个下拉全部禁用——本次修复的就是这个。
+ */
+function isScopeLimited(value: string | null | undefined): boolean {
+  return !!value && value !== 'ALL'
 }
 
-/** 区域变化：清空门店 */
+/** 权限锁定判断：只锁定角色本身被限定的维度，未限定的维度始终可选 */
+const lockedBrand = computed(() => isScopeLimited(store.dict?.scope?.brand))
+const lockedRegion = computed(() => isScopeLimited(store.dict?.scope?.region))
+const lockedStore = computed(() => isScopeLimited(store.dict?.scope?.store))
+
+/** 权限锁定的维度给出原因提示，避免用户以为是坏了（未限定时返回空串，不渲染提示） */
+const lockedHint = computed(() => {
+  const scope = store.dict?.scope
+  if (!scope) return ''
+  const parts: string[] = []
+  if (isScopeLimited(scope.brand)) parts.push('品牌')
+  if (isScopeLimited(scope.region)) parts.push('区域')
+  if (isScopeLimited(scope.store)) parts.push('门店')
+  return parts.length ? `当前角色仅可选权限内的${parts.join('/')}` : ''
+})
+
+/**
+ * 品牌变化：保留区域，若已选门店不属于新品牌则清回“全部门店”。
+ * 不能无条件清空门店：用户先选门店、后回头改品牌是很常见的操作，无条件清掉会让人以为“门店选不了”。
+ */
+function onBrandChange() {
+  if (store.store === 'ALL') return
+  const target = store.dict?.stores.find((s) => s.id === store.store)
+  if (target && store.brand !== 'ALL' && target.brand_id !== store.brand) store.store = 'ALL'
+}
+
+/** 区域变化：同上，只在不匹配时清门店 */
 function onRegionChange() {
-  store.store = 'ALL'
+  if (store.store === 'ALL') return
+  const target = store.dict?.stores.find((s) => s.id === store.store)
+  if (target && store.region !== 'ALL' && target.region_id !== store.region) store.store = 'ALL'
 }
 
 /** 门店变化：回填品牌与区域，保证筛选一致 */
@@ -98,7 +125,7 @@ watch(
     </template>
 
     <span class="label">品牌</span>
-    <el-select v-model="store.brand" size="small" style="width: 130px" :disabled="lockedBrand" @change="onBrandChange">
+    <el-select v-model="store.brand" size="small" style="width: 130px" :disabled="lockedBrand" :title="lockedHint" @change="onBrandChange">
       <el-option label="四品牌" value="ALL" />
       <el-option
         v-for="brand in store.dict?.brands || []"
@@ -109,7 +136,7 @@ watch(
     </el-select>
 
     <span class="label">区域</span>
-    <el-select v-model="store.region" size="small" style="width: 120px" :disabled="lockedRegion" @change="onRegionChange">
+    <el-select v-model="store.region" size="small" style="width: 120px" :disabled="lockedRegion" :title="lockedHint" @change="onRegionChange">
       <el-option label="全部区域" value="ALL" />
       <el-option
         v-for="region in store.dict?.regions || []"
@@ -120,7 +147,15 @@ watch(
     </el-select>
 
     <span class="label">门店</span>
-    <el-select v-model="store.store" size="small" style="width: 210px" filterable :disabled="lockedStore" @change="onStoreChange">
+    <el-select
+      v-model="store.store"
+      size="small"
+      style="width: 210px"
+      :filterable="!lockedStore"
+      :disabled="lockedStore"
+      :title="lockedHint"
+      @change="onStoreChange"
+    >
       <el-option :label="`全部门店（${visibleStores.length}）`" value="ALL" />
       <el-option
         v-for="item in visibleStores"
@@ -144,8 +179,9 @@ watch(
     </template>
 
     <el-button size="small" @click="reset">重置筛选</el-button>
-    <span v-if="store.dict?.scope?.restricted" class="restricted">
+    <span v-if="store.dict?.scope?.restricted" class="restricted" :title="lockedHint">
       当前角色数据范围受限：{{ store.dict?.scope?.store_count }} 家门店
+      <template v-if="lockedHint">（{{ lockedHint }}）</template>
     </span>
   </div>
 </template>
