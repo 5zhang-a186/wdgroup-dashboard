@@ -119,7 +119,8 @@ TEMPLATES: dict[str, Template] = {
             Column("客流", "guest_count", kind="int",
                    aliases=("客流量", "客流数", "客流量数", "就餐人数", "用餐人数", "人数")),
             Column("订单数", "order_count", kind="int",
-                   aliases=("账单数", "单量", "单数", "订单量", "订单笔数", "交易笔数", "小票数")),
+                   aliases=("账单数", "单据数", "结账单数", "单量", "单数", "订单量",
+                            "订单笔数", "交易笔数", "小票数", "交易量")),
         ],
         sample=[
             {"门店ID": "S0203", "日期": "2026-12-18", "流水": "38600", "优惠金额": "5200",
@@ -387,25 +388,55 @@ def _to_month(text: str) -> str:
 def _norm_header(name: str) -> str:
     """把列名归一化成可比较形式，用于跨系统列名匹配。
 
-    处理三类最常见的写法差异，避免“一字之差就整批拒绝”：
+    处理四类最常见的写法差异，避免“一字之差就整批拒绝”：
     1. 空白：外部导出常带前后或中间空格（“店铺 ID” vs “店铺ID”）；
     2. 全角：中文输入法下可能出现全角字母数字（“ＳｔｏｒｅＩＤ”）；
     3. 备注后缀：表头常带单位或说明，如“流水金额(元)”“店铺ID（必填）”，
-       括号内容属于填报说明而非列名，匹配时应忽略。
+       括号内容属于填报说明而非列名，匹配时应忽略；
+    4. 中西文异体字：财务场景“账”与“帐”长期混用（账单/帐单、账号/帐号），
+       不统一就会出现“文件里写帐单数量、系统只认账单数”这种假性缺列。
     """
     if not name:
         return ""
     # NFKC 把全角字符折叠成半角，中文汉字不受影响
     text = unicodedata.normalize("NFKC", str(name)).strip()
     text = re.sub(r"[（(][^）)]*[)）]", "", text)
+    # 异体字统一到规范写法，必须在比较前完成，否则“帐单”与“账单”永远对不上
+    text = text.translate(_CN_VARIANT_TABLE)
     return re.sub(r"\s+", "", text).lower()
+
+
+# 常见异体/旧写法 → 规范写法。财务与后台系统里两套字长期并存，需要显式归一。
+_CN_VARIANT_TABLE = str.maketrans({"帐": "账"})
+
+# 尾部量词与单位：“账单数量”“账单数”“账单”在业务上是同一列，写法差异只在后缀。
+# 只在宽松匹配阶段去掉，且不动词干，避免把“实收”和“流水”这类语义不同的列合并。
+_NORM_SUFFIXES = ("数量", "笔数", "个数", "次数", "金额", "数", "量", "额", "笔")
+
+
+def _norm_loose(name: str) -> str:
+    """温和归一化：在严格归一化基础上去掉尾部量词，用于严格匹配失败后的兜底。
+
+    以“账单数量”为例，严格归一化后是“账单数量”，与别名“账单数”仍差一个字；
+    去掉尾部“数量”后得到“账单”，即可与“账单”类别名对齐。
+    仅去尾部且要求剩余至少 2 个字，防止“数量”被整词削成空串而误配到任意列。
+    """
+    text = _norm_header(name)
+    for suffix in _NORM_SUFFIXES:
+        if text.endswith(suffix) and len(text) > len(suffix) + 1:
+            return text[: -len(suffix)]
+    return text
 
 
 def _resolve_columns(template: Template, header: list[str]) -> tuple[dict[str, str], list[dict]]:
     """把模板列解析到文件里的实际表头，返回 (字段→实际表头, 识别明细)。
 
-    匹配优先级：先精确命中模板列名，再依次尝试别名。这样当文件里同时存在
-    “流水”和“流水金额”两列时，取标准列名那一列，不会因别名匹配把更准确的数据挤掉。
+    两阶段匹配，优先保证准确性：
+    1. 严格阶段：标准列名与别名按归一化后完全相等才算命中。文件里同时存在
+       “流水”和“流水金额”时，取标准列名那一列，不会被别名把更准确的数据挤掉；
+    2. 宽松阶段：仅处理严格阶段没匹配上的列，忽略尾部量词后再比一次，
+       用来兜住“账单数量”“流水额”这类同一列的写法变体。
+    同一列一旦被某个字段占用就不会再复用，避免一列被映射到两个字段。
     """
     norm_to_header: dict[str, str] = {}
     for item in header:
@@ -416,20 +447,40 @@ def _resolve_columns(template: Template, header: list[str]) -> tuple[dict[str, s
 
     resolved: dict[str, str] = {}
     details: list[dict] = []
+    used_headers: set[str] = set()
+
+    def _take(column: Column, actual: str) -> None:
+        resolved[column.field] = actual
+        used_headers.add(actual)
+        details.append({
+            "field": column.field,
+            "template_key": column.key,
+            "header": actual,
+            # 命中的是别名/变体时前端提示“店铺ID → 门店ID”，让用户看得见系统认了什么
+            "via_alias": _norm_header(actual) != _norm_header(column.key),
+        })
+
+    # 第一阶段：严格匹配
     for column in template.columns:
         for candidate in (column.key, *column.aliases):
             actual = norm_to_header.get(_norm_header(candidate))
-            if actual is None:
+            if actual is None or actual in used_headers:
                 continue
-            resolved[column.field] = actual
-            details.append({
-                "field": column.field,
-                "template_key": column.key,
-                "header": actual,
-                # 命中的是别名时前端提示“店铺ID → 门店ID”，让用户看得见系统认了什么
-                "via_alias": _norm_header(actual) != _norm_header(column.key),
-            })
+            _take(column, actual)
             break
+
+    # 第二阶段：宽松匹配（去尾部量词），只补第一阶段漏掉的列
+    for column in template.columns:
+        if column.field in resolved:
+            continue
+        targets = {_norm_loose(candidate) for candidate in (column.key, *column.aliases)}
+        for actual in norm_to_header.values():
+            if actual in used_headers:
+                continue
+            if _norm_loose(actual) in targets:
+                _take(column, actual)
+                break
+
     return resolved, details
 
 
@@ -676,6 +727,12 @@ def preview_import(
     resolved, mapping = _resolve_columns(template, header)
     missing_cols = _missing_columns(template, resolved)
     if missing_cols:
+        # 把文件里真实存在的列一并回显：只报“缺日期”用户无从判断是自己少列了，
+        # 还是列名没被认出（例如“帐单数量”与“账单数”这种一字之差）。
+        actual_columns = "、".join(h for h in header if h)
+        message = f"缺少必需列：{'、'.join(missing_cols)}"
+        if actual_columns:
+            message += f"。文件中的列：{actual_columns}"
         return {
             "template_code": template_code,
             "template_name": template.name,
@@ -683,7 +740,7 @@ def preview_import(
             "total_rows": len(rows),
             "valid_rows": 0,
             "error_rows": len(rows),
-            "errors": [{"row_no": 1, "message": f"缺少必需列：{'、'.join(missing_cols)}"}],
+            "errors": [{"row_no": 1, "message": message}],
             "preview": [],
             "computed": {},
             "column_mapping": mapping,
@@ -728,7 +785,11 @@ def submit_import(
     resolved, _mapping = _resolve_columns(template, header)
     missing_cols = _missing_columns(template, resolved)
     if missing_cols:
-        raise ValueError(f"缺少必需列：{'、'.join(missing_cols)}")
+        actual_columns = "、".join(h for h in header if h)
+        message = f"缺少必需列：{'、'.join(missing_cols)}"
+        if actual_columns:
+            message += f"。文件中的列：{actual_columns}"
+        raise ValueError(message)
 
     stores, platforms, mch_to_store = _load_dimensions(db)
     parsed, errors = _validate_rows(db, template, rows, stores, platforms, resolved, mch_to_store)
