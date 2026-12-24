@@ -86,6 +86,14 @@ const previewRows = computed<Array<Record<string, any>>>(() => {
 })
 const batchesLoading = ref(false)
 
+/**
+ * 按同义列名（别名）识别出来的列，用于提示“店铺ID 已识别为 门店ID”。
+ * 只列别名命中的项：标准列名命中时不打扰用户，避免每次都堆一屏无意义提示。
+ */
+const aliasHints = computed(() =>
+  (preview.value?.column_mapping ?? []).filter((m) => m.via_alias)
+)
+
 /** 类型名转中文，便于阅读 */
 const KIND_LABEL: Record<string, string> = {
   str: '文本',
@@ -315,6 +323,13 @@ onMounted(async () => {
                 <span>共 <b>{{ preview.total_rows }}</b> 行</span>
                 <span class="ok">可导入 <b>{{ preview.valid_rows }}</b> 行</span>
                 <span v-if="preview.error_rows" class="err">错误 <b>{{ preview.error_rows }}</b> 行</span>
+              </div>
+
+              <div v-if="aliasHints.length" class="alias-tip mt10">
+                <div class="alias-title">列名已自动识别（外部系统的叫法与模板不同也可以直接导入）</div>
+                <div v-for="h in aliasHints" :key="h.field" class="alias-line">
+                  「{{ h.header }}」→ 按「{{ h.template_key }}」处理
+                </div>
               </div>
 
               <div v-if="preview.errors.length" class="err-box mt10">
@@ -552,6 +567,27 @@ onMounted(async () => {
 }
 
 .prev-title { font-size: 12px; color: var(--muted-2); margin-bottom: 6px; }
+
+/* 列名自动识别提示：中性信息色，避免与错误提示混淆 */
+.alias-tip {
+  padding: 9px 12px;
+  background: #f4f8ff;
+  border: 1px solid #d9e6fb;
+  border-radius: 9px;
+}
+
+.alias-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1c4e9d;
+  margin-bottom: 4px;
+}
+
+.alias-line {
+  font-size: 12px;
+  color: #1c4e9d;
+  line-height: 1.7;
+}
 
 .submit-row {
   display: flex;

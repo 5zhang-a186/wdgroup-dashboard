@@ -382,6 +382,17 @@ export interface ImportPreview {
     columns: string[]
     rows: Array<Record<string, any>>
   }
+  /**
+   * 列识别结果：文件实际表头 → 模板列。
+   * via_alias 为 true 表示命中的是同义列名（如“店铺ID”识别为“门店ID”），
+   * 页面据此提示用户“系统认了哪一列”，避免列名不同就以为导入失败。
+   */
+  column_mapping?: Array<{
+    field: string
+    template_key: string
+    header: string
+    via_alias: boolean
+  }>
 }
 
 export interface ImportSubmitResult {

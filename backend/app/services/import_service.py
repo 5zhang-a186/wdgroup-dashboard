@@ -19,6 +19,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -44,6 +46,13 @@ class Column:
     derived=True 表示该列不是用户必填项，而是由系统按 formula 计算得出的派生字段：
     文件里可以不填（甚至整列不出现），校验/入库时统一重算并覆盖旧值。
     这样避免让用户手填“实收”这类由其他列算出来的值，也杜绝“手填值与公式对不上”。
+
+    aliases 是外部系统导出文件的常见同义列名。业务上“店铺ID”和“门店ID”是同一个东西，
+    只是各系统叫法不同；若按列名精确匹配，用户必须先把表头改成我们的叫法才能导入，
+    这是纯粹的人为障碍。这里把已知同义列名登记下来，导入时自动识别。
+
+    注意：别名只解决“列名不同”，不改变语义。因此严禁把语义不同的列放进别名，
+    例如“实收金额”不能当作“流水”（实收已扣优惠），否则会静默算错金额。
     """
 
     key: str          # CSV 表头（同时是字段中文名，便于人工填写）
@@ -52,6 +61,7 @@ class Column:
     kind: str = "str"  # str / date / month / int / float
     derived: bool = False   # 是否由系统计算得出（用户可不填）
     formula: str = ""       # 派生公式的展示文案，如“流水 − 优惠金额”
+    aliases: tuple[str, ...] = ()  # 外部系统常见同义列名
 
 
 @dataclass(slots=True)
@@ -68,15 +78,25 @@ class Template:
 # ---------------------------------------------------------------- 模板定义
 # 表头使用中文，降低人工填报成本；导入时按表头名称匹配，列顺序可以不同。
 
+# 外部系统对门店主键的叫法很不统一，但业务含义完全相同，统一登记在这里避免各模板重复维护。
+STORE_ID_ALIASES = (
+    "店铺ID", "门店编号", "店铺编号", "门店编码", "店铺编码", "门店代码", "店号",
+    "store_id", "storeid",
+)
+MONTH_ALIASES = ("月度", "账期")
+BIZ_DATE_ALIASES = ("营业日期", "交易日期", "业务日期", "销售日期", "业务发生日期")
+PLATFORM_ID_ALIASES = ("平台", "外卖平台", "平台编码")
+
 TEMPLATES: dict[str, Template] = {
     "budget": Template(
         code="budget",
         name="月度预算（财务下发）",
         description="按门店×月导入预算金额。预算口径统一为实收（net_amount），与看板“预算完成率”同源。",
         columns=[
-            Column("门店ID", "store_id"),
-            Column("月份", "month", kind="month"),
-            Column("预算金额", "budget_amount", kind="float"),
+            Column("门店ID", "store_id", aliases=STORE_ID_ALIASES),
+            Column("月份", "month", kind="month", aliases=MONTH_ALIASES),
+            Column("预算金额", "budget_amount", kind="float",
+                   aliases=("预算", "预算额", "月度预算", "月预算")),
         ],
         sample=[
             {"门店ID": "S0101", "月份": "2026-12", "预算金额": "520000"},
@@ -89,13 +109,17 @@ TEMPLATES: dict[str, Template] = {
         description="补录/修正某天某店的流水、优惠、客流、订单数。实收 = 流水 − 优惠金额，由系统自动计算，"
                     "文件里不用填（即使填了也会按公式重算覆盖）。",
         columns=[
-            Column("门店ID", "store_id"),
-            Column("日期", "biz_date", kind="date"),
-            Column("流水", "gross_amount", kind="float"),
-            Column("优惠金额", "discount_amount", kind="float"),
+            Column("门店ID", "store_id", aliases=STORE_ID_ALIASES),
+            Column("日期", "biz_date", kind="date", aliases=BIZ_DATE_ALIASES),
+            Column("流水", "gross_amount", kind="float",
+                   aliases=("流水金额", "营业额", "销售金额", "销售额", "流水额", "营业收入")),
+            Column("优惠金额", "discount_amount", kind="float",
+                   aliases=("优惠", "优惠额", "折扣金额", "折扣额", "让利金额")),
             Column("实收", "net_amount", kind="float", derived=True, formula="流水 − 优惠金额"),
-            Column("客流", "guest_count", kind="int"),
-            Column("订单数", "order_count", kind="int"),
+            Column("客流", "guest_count", kind="int",
+                   aliases=("客流量", "客流数", "客流量数", "就餐人数", "用餐人数", "人数")),
+            Column("订单数", "order_count", kind="int",
+                   aliases=("账单数", "单量", "单数", "订单量", "订单笔数", "交易笔数", "小票数")),
         ],
         sample=[
             {"门店ID": "S0203", "日期": "2026-12-18", "流水": "38600", "优惠金额": "5200",
@@ -108,13 +132,13 @@ TEMPLATES: dict[str, Template] = {
         description="导入外卖成本（食材、包装）与结算费用（佣金、配送费）。佣金/配送费留空表示尚未结算，"
                     "不计入贡献率分母；成本覆盖率由导入行自动按日汇总。",
         columns=[
-            Column("门店ID", "store_id"),
-            Column("平台ID", "platform_id"),
-            Column("日期", "biz_date", kind="date"),
-            Column("食材成本", "food_cost", kind="float"),
-            Column("包装成本", "pack_cost", kind="float"),
-            Column("佣金", "commission", kind="float", required=False),
-            Column("配送费", "ship_fee", kind="float", required=False),
+            Column("门店ID", "store_id", aliases=STORE_ID_ALIASES),
+            Column("平台ID", "platform_id", aliases=PLATFORM_ID_ALIASES),
+            Column("日期", "biz_date", kind="date", aliases=BIZ_DATE_ALIASES),
+            Column("食材成本", "food_cost", kind="float", aliases=("食材", "原料成本", "食材费")),
+            Column("包装成本", "pack_cost", kind="float", aliases=("包装", "包装费")),
+            Column("佣金", "commission", kind="float", required=False, aliases=("平台佣金", "佣金金额")),
+            Column("配送费", "ship_fee", kind="float", required=False, aliases=("商家配送费", "配送成本")),
         ],
         sample=[
             {"门店ID": "S0101", "平台ID": "MT", "日期": "2026-12-18",
@@ -126,14 +150,15 @@ TEMPLATES: dict[str, Template] = {
         name="外卖月度结算（按门店×平台×月）",
         description="导入平台账单的月度佣金、配送费、结算额。填了即视为“已结算”，会覆盖原有的缺失状态。",
         columns=[
-            Column("门店ID", "store_id"),
-            Column("平台ID", "platform_id"),
-            Column("月份", "month", kind="month"),
-            Column("佣金", "commission", kind="float"),
-            Column("配送费", "ship_fee", kind="float"),
+            Column("门店ID", "store_id", aliases=STORE_ID_ALIASES),
+            Column("平台ID", "platform_id", aliases=PLATFORM_ID_ALIASES),
+            Column("月份", "month", kind="month", aliases=MONTH_ALIASES),
+            Column("佣金", "commission", kind="float", aliases=("平台佣金", "佣金金额")),
+            Column("配送费", "ship_fee", kind="float", aliases=("商家配送费", "配送成本")),
             # 已结算净销售额（扣费后贡献率的分母），是平台账单的原始口径，不是靠本表其他列算出来的，
             # 所以保留为用户填写
-            Column("已结算净销售额", "net_sales_settled", kind="float"),
+            Column("已结算净销售额", "net_sales_settled", kind="float",
+                   aliases=("净销售额", "结算净额", "已结算金额", "结算销售额")),
         ],
         sample=[
             {"门店ID": "S0204", "平台ID": "ELM", "月份": "2026-11",
@@ -145,11 +170,11 @@ TEMPLATES: dict[str, Template] = {
         name="点评月度快照（按门店×月）",
         description="导入门店点评评分、评价数、差评数与差评主题分布。快照日期按当月最后一天自动生成。",
         columns=[
-            Column("门店ID", "store_id"),
-            Column("月份", "month", kind="month"),
-            Column("评分", "rating", kind="float"),
-            Column("评价数", "review_count", kind="int"),
-            Column("差评数", "bad_count", kind="int"),
+            Column("门店ID", "store_id", aliases=STORE_ID_ALIASES),
+            Column("月份", "month", kind="month", aliases=MONTH_ALIASES),
+            Column("评分", "rating", kind="float", aliases=("星级", "店铺评分", "综合评分")),
+            Column("评价数", "review_count", kind="int", aliases=("评价数量", "评论数", "评价条数")),
+            Column("差评数", "bad_count", kind="int", aliases=("差评数量", "差评条数")),
             Column("服务差评", "bad_service", kind="int", required=False),
             Column("环境差评", "bad_env", kind="int", required=False),
             Column("口味差评", "bad_taste", kind="int", required=False),
@@ -359,17 +384,71 @@ def _to_month(text: str) -> str:
     return normalized
 
 
-def _check_header(template: Template, header: list[str]) -> list[str]:
-    """表头校验：必需的输入列必须存在，否则直接整批拒绝并说明缺了哪列。
+def _norm_header(name: str) -> str:
+    """把列名归一化成可比较形式，用于跨系统列名匹配。
 
-    派生列（derived，如“实收”）由系统计算，缺失不影响导入——用户自己按“不填实收”的
-    想法删掉整列也能正常导入，校验时不会再报“缺少必需列：实收”。
+    处理三类最常见的写法差异，避免“一字之差就整批拒绝”：
+    1. 空白：外部导出常带前后或中间空格（“店铺 ID” vs “店铺ID”）；
+    2. 全角：中文输入法下可能出现全角字母数字（“ＳｔｏｒｅＩＤ”）；
+    3. 备注后缀：表头常带单位或说明，如“流水金额(元)”“店铺ID（必填）”，
+       括号内容属于填报说明而非列名，匹配时应忽略。
     """
-    missing = [
-        c.key
-        for c in template.columns
-        if c.required and not c.derived and c.key not in header
-    ]
+    if not name:
+        return ""
+    # NFKC 把全角字符折叠成半角，中文汉字不受影响
+    text = unicodedata.normalize("NFKC", str(name)).strip()
+    text = re.sub(r"[（(][^）)]*[)）]", "", text)
+    return re.sub(r"\s+", "", text).lower()
+
+
+def _resolve_columns(template: Template, header: list[str]) -> tuple[dict[str, str], list[dict]]:
+    """把模板列解析到文件里的实际表头，返回 (字段→实际表头, 识别明细)。
+
+    匹配优先级：先精确命中模板列名，再依次尝试别名。这样当文件里同时存在
+    “流水”和“流水金额”两列时，取标准列名那一列，不会因别名匹配把更准确的数据挤掉。
+    """
+    norm_to_header: dict[str, str] = {}
+    for item in header:
+        key = _norm_header(item)
+        # 同一归一化列名只保留首次出现，重复列（如两列都叫“门店ID”）按第一列取值
+        if key and key not in norm_to_header:
+            norm_to_header[key] = item
+
+    resolved: dict[str, str] = {}
+    details: list[dict] = []
+    for column in template.columns:
+        for candidate in (column.key, *column.aliases):
+            actual = norm_to_header.get(_norm_header(candidate))
+            if actual is None:
+                continue
+            resolved[column.field] = actual
+            details.append({
+                "field": column.field,
+                "template_key": column.key,
+                "header": actual,
+                # 命中的是别名时前端提示“店铺ID → 门店ID”，让用户看得见系统认了什么
+                "via_alias": _norm_header(actual) != _norm_header(column.key),
+            })
+            break
+    return resolved, details
+
+
+def _missing_columns(template: Template, resolved: dict[str, str]) -> list[str]:
+    """必需的输入列若都没匹配到，返回带别名提示的中文说明。
+
+    派生列（derived，如“实收”）由系统计算，缺失不影响导入——用户按“不填实收”的想法
+    删掉整列也能正常导入，不会再被报“缺少必需列：实收”。
+    """
+    missing: list[str] = []
+    for column in template.columns:
+        if not column.required or column.derived:
+            continue
+        if column.field in resolved:
+            continue
+        if column.aliases:
+            missing.append(f"{column.key}（也接受：{'、'.join(column.aliases)}）")
+        else:
+            missing.append(column.key)
     return missing
 
 
@@ -379,8 +458,14 @@ def _validate_rows(
     rows: list[dict],
     stores: set[str],
     platforms: set[str],
+    resolved: dict[str, str],
+    mch_to_store: dict[str, str],
 ) -> tuple[list[_ParsedRow], list[RowError]]:
-    """逐行解析与校验：类型、必填、维度是否存在、业务约束。"""
+    """逐行解析与校验：类型、必填、维度是否存在、业务约束。
+
+    resolved 给出“模板字段 → 文件实际表头”，取值一律走它，因此列名只要被识别过
+    （标准名或别名）就能正常读到；未被识别的列不参与校验，多余列自动忽略。
+    """
     parsed: list[_ParsedRow] = []
     errors: list[RowError] = []
 
@@ -388,7 +473,8 @@ def _validate_rows(
         values: dict = {}
         row_errors: list[str] = []
         for column in template.columns:
-            text = raw.get(column.key, "").strip()
+            header_name = resolved.get(column.field)
+            text = (raw.get(header_name, "") if header_name else "").strip()
             if not text:
                 # 派生列（如“实收”）由系统计算，文件里空着是正常的，不报“不能为空”
                 if column.required and not column.derived:
@@ -410,10 +496,15 @@ def _validate_rows(
             except ValueError as exc:
                 row_errors.append(str(exc))
 
-        # 维度存在性校验
+        # 维度存在性校验：门店ID允许填看板内部编号（S0101）或商户中心 8 位店铺ID
         store_id = values.get("store_id")
-        if store_id and store_id not in stores:
-            row_errors.append(f"门店ID {store_id} 不存在")
+        if store_id:
+            store_id = mch_to_store.get(store_id, store_id)
+            values["store_id"] = store_id
+            if store_id not in stores:
+                row_errors.append(
+                    f"门店「{store_id}」不在门店档案中（可填看板门店编号如 S0101，或商户中心 8 位店铺ID）"
+                )
         platform_id = values.get("platform_id")
         if platform_id is not None and platform_id not in platforms:
             row_errors.append(f"平台ID {platform_id} 不存在")
@@ -438,10 +529,17 @@ def _validate_rows(
     return parsed, errors
 
 
-def _load_dimensions(db: Session) -> tuple[set[str], set[str]]:
-    stores = set(db.execute(select(DimStore.store_id)).scalars().all())
+def _load_dimensions(db: Session) -> tuple[set[str], set[str], dict[str, str]]:
+    """加载门店/平台维表，并返回 8 位商户店铺ID → 看板内部门店编号 的映射。
+
+    外部导出（商户中心收银汇总、商品销售排行、外卖结算）只带 8 位店铺ID，
+    不带看板内部的 S 编号，导入时必须靠这张映射换算，否则每一行都会被判“门店不存在”。
+    """
+    rows = db.execute(select(DimStore.store_id, DimStore.mch_store_id)).all()
+    stores = {r.store_id for r in rows}
+    mch_to_store = {r.mch_store_id: r.store_id for r in rows if r.mch_store_id}
     platforms = set(db.execute(select(DimPlatform.platform_id)).scalars().all())
-    return stores, platforms
+    return stores, platforms, mch_to_store
 
 
 # ---------------------------------------------------------------- 入库
@@ -575,7 +673,8 @@ def preview_import(
     if template is None:
         raise KeyError(f"未知导入模板：{template_code}")
     header, rows = _parse_file(file_name, content)
-    missing_cols = _check_header(template, header)
+    resolved, mapping = _resolve_columns(template, header)
+    missing_cols = _missing_columns(template, resolved)
     if missing_cols:
         return {
             "template_code": template_code,
@@ -587,9 +686,10 @@ def preview_import(
             "errors": [{"row_no": 1, "message": f"缺少必需列：{'、'.join(missing_cols)}"}],
             "preview": [],
             "computed": {},
+            "column_mapping": mapping,
         }
-    stores, platforms = _load_dimensions(db)
-    parsed, errors = _validate_rows(db, template, rows, stores, platforms)
+    stores, platforms, mch_to_store = _load_dimensions(db)
+    parsed, errors = _validate_rows(db, template, rows, stores, platforms, resolved, mch_to_store)
 
     computed_preview: list[dict] = []
     for p in parsed[:5]:
@@ -612,6 +712,8 @@ def preview_import(
             "columns": [c.key for c in template.columns if c.derived],
             "rows": computed_preview,
         },
+        # 列识别结果：标准列名与别名分别来自文件哪一列，前端据此提示“店铺ID→门店ID”
+        "column_mapping": mapping,
     }
 
 
@@ -623,12 +725,13 @@ def submit_import(
     if template is None:
         raise KeyError(f"未知导入模板：{template_code}")
     header, rows = _parse_file(file_name, content)
-    missing_cols = _check_header(template, header)
+    resolved, _mapping = _resolve_columns(template, header)
+    missing_cols = _missing_columns(template, resolved)
     if missing_cols:
         raise ValueError(f"缺少必需列：{'、'.join(missing_cols)}")
 
-    stores, platforms = _load_dimensions(db)
-    parsed, errors = _validate_rows(db, template, rows, stores, platforms)
+    stores, platforms, mch_to_store = _load_dimensions(db)
+    parsed, errors = _validate_rows(db, template, rows, stores, platforms, resolved, mch_to_store)
 
     inserted = updated = 0
     if parsed:
