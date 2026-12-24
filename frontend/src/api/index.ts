@@ -121,6 +121,11 @@ export const api = {
   /** 最近导入批次 */
   importBatches: () => unwrap<Array<ImportBatch>>(http.get('/imports/batches')),
 
+  /** 清空全部事实数据（保留维表与账号），用于导入前后对比 */
+  importClear: () => unwrap<{ deleted: Record<string, number>; total: number }>(
+    http.post('/imports/clear')
+  ),
+
   /** AI 问数 */
   ask: (question: string, params: Record<string, any>) =>
     unwrap<AiResult>(http.post('/ai/ask', { question }, { params })),

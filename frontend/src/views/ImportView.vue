@@ -18,7 +18,7 @@
  * 权限：仅市场部 / 财务 / 管理员可导入，其他角色在后端会被 403 拒绝，这里直接提示。
  */
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api'
 import { useFilterStore } from '@/stores/filter'
 import PanelCard from '@/components/PanelCard.vue'
@@ -56,6 +56,7 @@ const selected = computed(() => templates.value.find((t) => t.code === selectedC
 const file = ref<File | null>(null)
 const previewing = ref(false)
 const submitting = ref(false)
+const clearing = ref(false)
 const preview = ref<ImportPreview | null>(null)
 const result = ref<ImportSubmitResult | null>(null)
 const errorMsg = ref('')
@@ -181,6 +182,37 @@ async function runSubmit() {
   }
 }
 
+/**
+ * 清空全部事实数据：破坏性操作，必须先二次确认。
+ * 清空后看板数字归零，维表（门店/品牌/平台）与账号保留，方便随后导入一份文件对比变化。
+ */
+async function runClear() {
+  try {
+    await ElMessageBox.confirm(
+      '将清空全部事实数据（营业、外卖、会员、点评、预算等），门店/品牌等维表与账号会保留。清空后看板数字会归零，确定继续吗？',
+      '清空全部数据',
+      { type: 'warning', confirmButtonText: '确定清空', cancelButtonText: '取消' }
+    )
+  } catch {
+    return // 用户取消
+  }
+  clearing.value = true
+  errorMsg.value = ''
+  try {
+    const res = await api.importClear()
+    ElMessage.success(`已清空 ${res.total} 行事实数据，可重新导入对照`)
+    preview.value = null
+    result.value = null
+    file.value = null
+    await loadBatches()
+  } catch (error: any) {
+    errorMsg.value = extractError(error)
+    ElMessage.error(errorMsg.value)
+  } finally {
+    clearing.value = false
+  }
+}
+
 /** 后端错误体统一为 {detail}，axios/自定义包装下取多层 structure */
 function extractError(error: any): string {
   const data = error?.response?.data || error?.data || error
@@ -229,8 +261,18 @@ onMounted(async () => {
 
     <template v-else>
       <div class="notice notice-info mb12">
-        <div>
-          导入入口在各看板卡片标题右侧的「导入」按钮（导完当前页自动刷新）；本页用于按模板集中导入与查看「导入记录」。
+        <div class="notice-row">
+          <div>
+            导入入口在各看板卡片标题右侧的「导入」按钮（导完当前页自动刷新）；本页用于按模板集中导入与查看「导入记录」。
+          </div>
+          <el-tooltip content="清空全部事实数据（门店/品牌等维表和账号保留），清空后看板归零，再导入一份即可看到变化" placement="left">
+            <el-button
+              type="danger"
+              size="small"
+              :loading="clearing"
+              @click="runClear"
+            >清空全部数据</el-button>
+          </el-tooltip>
         </div>
         <div class="mt10">
           导入的数据会与后台系统产生的事实数据写入同一张表，看板指标自动重新聚合计算。
@@ -423,6 +465,14 @@ onMounted(async () => {
 
 <style scoped>
 .mb12 { margin-bottom: 12px; }
+
+/* 提示行左右布局：左侧说明文字、右侧清空按钮 */
+.notice-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
 
 .import-layout {
   display: grid;

@@ -24,7 +24,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import UserContext
@@ -970,6 +970,54 @@ def _touch_freshness(db: Session, template_code: str) -> None:
         suffix = "；最近一次包含人工导入"
         if not (row.note or "").endswith(suffix):
             row.note = f"{row.note}{suffix}"
+
+
+# 清空范围：只清事实数据（看板所有指标都从这些表聚合），保留品牌/区域/门店/平台/菜品/活动等
+# 维表、账号角色与口径字典。这样清空后看板仍有门店可筛、仍能正常打开，导入新数据即可看到
+# “从 0 到有”的变化；若连维表一起清掉，页面会因缺少门店字典直接打不开。
+_CLEAR_FACT_MODELS = (
+    "FactSalesDaily", "FactDiscountDaily", "FactItemSalesDaily", "FactMemberDaily",
+    "FactMemberTxnDaily", "FactMemberKeyMonthly", "FactDeliveryDaily",
+    "FactDeliverySettleMonthly", "FactDeliveryCostItem", "FactBudgetMonthly",
+    "FactReviewSnapshot", "FactWechatSnapshot", "EtlBatch",
+)
+# 与事实数据配套的状态/留痕表：清空后“待补/缺失/闭店”等异常标记与导入记录都会失效，
+# 必须一并清理，否则看板仍显示旧异常、导入记录里也留着已不存在的批次。
+_CLEAR_META_MODELS = (
+    "MetaAnomaly", "MetaDqResult", "MetaSnapshot", "AppImportBatch",
+    "AppExportAudit", "AppQueryAudit",
+)
+
+
+def clear_data(db: Session) -> dict:
+    """清空全部事实数据与配套状态，保留维表与账号；返回各表清理行数。
+
+    这是给“导入后看变化”用的重置入口：清空后看板数字归零/为空，再导入一份文件
+    就能直观看到指标随导入而变化。维表（门店、品牌、平台…）必须保留，否则页面
+    连筛选器都渲染不出来；账号与角色更不能动，否则调用方自己会被踢出。
+    所有删除在同一事务里提交，避免清到一半失败留下半清空状态。
+    """
+    from app.models import app_meta, fact
+
+    models = []
+    for name in _CLEAR_FACT_MODELS:
+        model = getattr(fact, name, None)
+        if model is None:
+            raise RuntimeError(f"清空范围引用了不存在的事实模型：{name}")
+        models.append(model)
+    for name in _CLEAR_META_MODELS:
+        model = getattr(app_meta, name, None)
+        if model is None:
+            raise RuntimeError(f"清空范围引用了不存在的元数据模型：{name}")
+        models.append(model)
+
+    # 先按依赖关系相反顺序删（子表先删），避免外键约束报错；SQLAlchemy delete 不带 where 即清全表
+    deleted: dict[str, int] = {}
+    for model in reversed(models):
+        result = db.execute(delete(model))
+        deleted[model.__tablename__] = result.rowcount or 0
+    db.commit()
+    return {"deleted": deleted, "total": sum(deleted.values())}
 
 
 def list_batches(db: Session, limit: int = 30) -> list[dict]:

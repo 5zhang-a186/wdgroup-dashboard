@@ -112,3 +112,15 @@ async def submit(
 def batches(ctx: UserContext = Depends(get_context), db: Session = Depends(get_db)) -> dict:
     """最近导入批次记录。"""
     return _envelope(import_service.list_batches(db))
+
+
+@router.post("/clear")
+def clear_data(ctx: UserContext = Depends(get_context), db: Session = Depends(get_db)) -> dict:
+    """清空全部事实数据与状态（保留维表、账号、角色）。
+
+    给“导入一份数据看变化”的验证场景用：清空后看板数字归零，再导入即可看到变化。
+    属于破坏性操作，权限与导入一致（仅市场部/财务/管理员），前端需二次确认。
+    """
+    _require_import_permission(ctx)
+    result = import_service.clear_data(db)
+    return _envelope(result)
