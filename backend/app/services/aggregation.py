@@ -53,7 +53,6 @@ def load_store_map(db: Session) -> dict[str, dict]:
             DimStore.status,
             DimStore.delivery_enabled,
             DimStore.cost_coverage,
-            DimStore.mch_store_id,
         )
         .join(DimBrand, DimBrand.brand_id == DimStore.brand_id)
         .join(DimRegion, DimRegion.region_id == DimStore.region_id)
@@ -74,7 +73,6 @@ def load_store_map(db: Session) -> dict[str, dict]:
             "status": r.status,
             "delivery_enabled": bool(r.delivery_enabled),
             "cost_coverage": float(r.cost_coverage or 0),
-            "mch_store_id": r.mch_store_id,
         }
     return result
 

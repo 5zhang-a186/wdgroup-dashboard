@@ -39,8 +39,6 @@ def get_filters(ctx: UserContext = Depends(get_context), db: Session = Depends(g
                     "name": s["store_name"],
                     "brand_id": s["brand_id"],
                     "region_id": s["region_id"],
-                    # 商户中心 8 位店铺ID（对账/导入外部导出文件用）；禁用门店被遮挡时为 None
-                    "mch_store_id": s["mch_store_id"],
                     "status": s["status"],
                     "delivery_enabled": s["delivery_enabled"],
                     "open_date": s["open_date"].strftime("%Y-%m-%d") if s["open_date"] else None,

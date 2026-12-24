@@ -358,9 +358,6 @@ onMounted(async () => {
                   >
                     <template #default="{ row }">
                       <span v-if="col.derived" class="computed-val">{{ row[col.field] ?? '—' }}</span>
-                      <template v-else-if="col.field === 'store_id'">
-                        <span :title="row.store_id_display">{{ row.store_id_display ?? row.store_id }}</span>
-                      </template>
                       <template v-else>{{ row[col.field] ?? '' }}</template>
                     </template>
                   </el-table-column>

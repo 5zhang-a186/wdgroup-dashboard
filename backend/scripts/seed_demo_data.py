@@ -101,66 +101,66 @@ PLATFORM_MAP = {p[0]: p for p in PLATFORMS}
 #   区域按城市所在大区；开业日期用店序号错开，只影响演示数据的同比可比窗口；外卖平台默认美团+饿了么，
 #   成本覆盖率默认 0.97~1.00。拿到真实开业日期或营业数据后应替换这些推算值。
 #
-# 门店编号规则沿用 S + 品牌2位序号 + 门店2位序号（见 README/口径说明）：
-#   LATINA=01、ATORRE=02、CORTE=03、PARRILLA=04、ATPIZZA=05、CHAODIAN=06。
+# 门店主键直接使用商户中心 8 位店铺ID（如 40144820），与商户中心「店铺管理」完全一致，
+# 导入/对账/页面展示不再需要任何编号映射。唯一例外是禁用门店 Latina SZ（商户中心ID被遮挡），
+# 用占位编号 S0120 作为主键并在 store_name 上标注，避免无主键。
 # 门店名的英文简称（如 XJH、LC）来自商户中心店铺名，保留在括号前的原始俗称中，便于与商户中心对照。
 #
-# 字段：编号、商户中心店铺名称、品牌、区域、城市、开业、闭店、体量、外卖平台、成本覆盖率、商户中心店铺ID。
-# 额外约束：禁用门店（闭店）不生成事实数据，平台列表为空，体量 0，状态 closed；mch_store_id 为 None 表示商户中心被遮挡/未提供。
+# 字段：门店ID（商户中心8位店铺ID）、门店名称、品牌、区域、城市、开业、闭店、体量、外卖平台、成本覆盖率。
+# 额外约束：禁用门店（闭店）不生成事实数据，平台列表为空，体量 0，状态 closed。
 STORES_RAW = [
     # ---- 拉蒂娜 Latina（商户中心分组“拉蒂娜 Latina 23”，含禁用 1 家）
-    ("S0101", "Latina 39Mall(东外39Mall店)", "LATINA", "R_HD", "上海", "2021-03-18", None, 1.15, ["MT", "ELM"], 0.99, "17977203"),
-    ("S0102", "Latina GO(广州君超中心店)", "LATINA", "R_HN", "广州", "2022-01-12", None, 1.02, ["MT", "ELM"], 0.98, "62474635"),
-    ("S0103", "Latina XJH(新六百店)", "LATINA", "R_HD", "上海", "2020-11-08", None, 1.22, ["MT", "ELM"], 1.00, "74955045"),
-    ("S0104", "Latina LC(嘉悦天地店)", "LATINA", "R_HD", "上海", "2023-04-01", None, 1.06, ["MT", "ELM"], 0.97, "70811813"),
-    ("S0105", "Latina NT(南通万象城店)", "LATINA", "R_HD", "南通", "2022-06-20", None, 0.96, ["MT"], 0.98, "99119882"),
-    ("S0106", "Latina JC(大悦城店)", "LATINA", "R_HD", "上海", "2021-12-10", None, 1.00, ["MT", "ELM"], 0.96, "17492361"),
-    ("S0107", "WD-group 环球餐厅", "LATINA", "R_HD", "上海", "2022-08-15", None, 1.10, ["MT", "ELM"], 0.99, "15659510"),
-    ("S0108", "Latina EP(世博天地店)", "LATINA", "R_HD", "上海", "2026-04-20", None, 0.90, ["MT"], 0.95, "17356440"),
-    ("S0109", "Latina QS(天安千树店)", "LATINA", "R_HD", "上海", "2022-09-09", None, 1.04, ["MT", "ELM"], 0.98, "74401414"),
-    ("S0110", "Latina L+Mall(陆家嘴中心店)", "LATINA", "R_HD", "上海", "2021-05-11", None, 1.09, ["MT", "ELM"], 0.99, "23591387"),
-    ("S0111", "Latina TS(大上海时代广场店)", "LATINA", "R_HD", "上海", "2020-08-08", None, 1.06, ["MT", "ELM"], 0.98, "91410585"),
-    ("S0112", "Latina YP(杨浦店)", "LATINA", "R_HD", "上海", "2023-02-20", None, 0.98, ["MT", "ELM"], 0.97, "17445820"),
-    ("S0113", "Latina IM(长宁国际店)", "LATINA", "R_HD", "上海", "2022-03-15", None, 1.00, ["MT"], 0.97, "76454401"),
-    ("S0114", "Latina LJZ(陆家嘴店)", "LATINA", "R_HD", "上海", "2021-07-07", None, 1.08, ["MT", "ELM"], 0.98, "94848931"),
-    ("S0115", "Latina ZJ(长泰广场店)", "LATINA", "R_HD", "上海", "2023-06-18", None, 0.97, ["MT", "ELM"], 0.97, "40701390"),
-    ("S0116", "Latina BY(碧云里店)", "LATINA", "R_HD", "上海", "2022-10-22", None, 0.95, ["MT"], 0.97, "12637440"),
-    ("S0117", "Latina ALT(阿拉城店)", "LATINA", "R_HD", "上海", "2024-03-08", None, 0.97, ["MT", "ELM"], 0.96, "17781440"),
-    ("S0118", "Latina TRL(铜仁店)", "LATINA", "R_HD", "上海", "2021-11-11", None, 1.01, ["MT", "ELM"], 0.98, "42204013"),
-    ("S0119", "Latina UH(深业上城店)", "LATINA", "R_HN", "深圳", "2022-12-01", None, 1.03, ["MT", "ELM"], 0.98, "16253615"),
+    ("17977203", "Latina 39Mall(东外39Mall店)", "LATINA", "R_HD", "上海", "2021-03-18", None, 1.15, ["MT", "ELM"], 0.99),
+    ("62474635", "Latina GO(广州君超中心店)", "LATINA", "R_HN", "广州", "2022-01-12", None, 1.02, ["MT", "ELM"], 0.98),
+    ("74955045", "Latina XJH(新六百店)", "LATINA", "R_HD", "上海", "2020-11-08", None, 1.22, ["MT", "ELM"], 1.00),
+    ("70811813", "Latina LC(嘉悦天地店)", "LATINA", "R_HD", "上海", "2023-04-01", None, 1.06, ["MT", "ELM"], 0.97),
+    ("99119882", "Latina NT(南通万象城店)", "LATINA", "R_HD", "南通", "2022-06-20", None, 0.96, ["MT"], 0.98),
+    ("17492361", "Latina JC(大悦城店)", "LATINA", "R_HD", "上海", "2021-12-10", None, 1.00, ["MT", "ELM"], 0.96),
+    ("15659510", "WD-group 环球餐厅", "LATINA", "R_HD", "上海", "2022-08-15", None, 1.10, ["MT", "ELM"], 0.99),
+    ("17356440", "Latina EP(世博天地店)", "LATINA", "R_HD", "上海", "2026-04-20", None, 0.90, ["MT"], 0.95),
+    ("74401414", "Latina QS(天安千树店)", "LATINA", "R_HD", "上海", "2022-09-09", None, 1.04, ["MT", "ELM"], 0.98),
+    ("23591387", "Latina L+Mall(陆家嘴中心店)", "LATINA", "R_HD", "上海", "2021-05-11", None, 1.09, ["MT", "ELM"], 0.99),
+    ("91410585", "Latina TS(大上海时代广场店)", "LATINA", "R_HD", "上海", "2020-08-08", None, 1.06, ["MT", "ELM"], 0.98),
+    ("17445820", "Latina YP(杨浦店)", "LATINA", "R_HD", "上海", "2023-02-20", None, 0.98, ["MT", "ELM"], 0.97),
+    ("76454401", "Latina IM(长宁国际店)", "LATINA", "R_HD", "上海", "2022-03-15", None, 1.00, ["MT"], 0.97),
+    ("94848931", "Latina LJZ(陆家嘴店)", "LATINA", "R_HD", "上海", "2021-07-07", None, 1.08, ["MT", "ELM"], 0.98),
+    ("40701390", "Latina ZJ(长泰广场店)", "LATINA", "R_HD", "上海", "2023-06-18", None, 0.97, ["MT", "ELM"], 0.97),
+    ("12637440", "Latina BY(碧云里店)", "LATINA", "R_HD", "上海", "2022-10-22", None, 0.95, ["MT"], 0.97),
+    ("17781440", "Latina ALT(阿拉城店)", "LATINA", "R_HD", "上海", "2024-03-08", None, 0.97, ["MT", "ELM"], 0.96),
+    ("42204013", "Latina TRL(铜仁店)", "LATINA", "R_HD", "上海", "2021-11-11", None, 1.01, ["MT", "ELM"], 0.98),
+    ("16253615", "Latina UH(深业上城店)", "LATINA", "R_HN", "深圳", "2022-12-01", None, 1.03, ["MT", "ELM"], 0.98),
     # 禁用：商户中心页面标注【禁用】且店铺ID被遮挡，按用户决定入库为停用，店铺ID 留空待补
-    ("S0120", "Latina SZ(深圳海上世界店)", "LATINA", "R_HN", "深圳", "2021-09-10", "2026-11-30", 0.0, [], 0.0, None),
-    ("S0121", "Latina WFJ(王府井店)", "LATINA", "R_HD", "上海", "2021-04-02", None, 1.00, ["MT", "ELM"], 0.98, "90386126"),
-    ("S0122", "Latina JD(金地店)", "LATINA", "R_HD", "上海", "2022-07-19", None, 0.98, ["MT"], 0.97, "74817440"),
-    ("S0123", "Latina GS(宫舍店)", "LATINA", "R_HD", "上海", "2023-10-15", None, 0.96, ["MT", "ELM"], 0.97, "92880947"),
+    ("S0120", "Latina SZ(深圳海上世界店)", "LATINA", "R_HN", "深圳", "2021-09-10", "2026-11-30", 0.0, [], 0.0),
+    ("90386126", "Latina WFJ(王府井店)", "LATINA", "R_HD", "上海", "2021-04-02", None, 1.00, ["MT", "ELM"], 0.98),
+    ("74817440", "Latina JD(金地店)", "LATINA", "R_HD", "上海", "2022-07-19", None, 0.98, ["MT"], 0.97),
+    ("92880947", "Latina GS(宫舍店)", "LATINA", "R_HD", "上海", "2023-10-15", None, 0.96, ["MT", "ELM"], 0.97),
 
     # ---- 乐意坊 Alla Torre（4 家，全部在营）
-    ("S0201", "Alla Torre SZ(深圳海上世界店)", "ATORRE", "R_HN", "深圳", "2022-05-05", None, 1.00, ["MT", "ELM"], 0.98, "85601480"),
-    ("S0202", "Alla Torre LJZ(陆家嘴店)", "ATORRE", "R_HD", "上海", "2020-06-30", None, 1.07, ["MT", "ELM"], 0.99, "74408921"),
-    ("S0203", "Alla Torre ZJ(长泰广场店)", "ATORRE", "R_HD", "上海", "2023-02-14", None, 0.98, ["MT", "ELM"], 0.97, "97251469"),
-    ("S0204", "Alla Torre BG(缤谷店)", "ATORRE", "R_HD", "上海", "2021-10-22", None, 1.02, ["MT", "ELM"], 0.98, "62296529"),
+    ("85601480", "Alla Torre SZ(深圳海上世界店)", "ATORRE", "R_HN", "深圳", "2022-05-05", None, 1.00, ["MT", "ELM"], 0.98),
+    ("74408921", "Alla Torre LJZ(陆家嘴店)", "ATORRE", "R_HD", "上海", "2020-06-30", None, 1.07, ["MT", "ELM"], 0.99),
+    ("97251469", "Alla Torre ZJ(长泰广场店)", "ATORRE", "R_HD", "上海", "2023-02-14", None, 0.98, ["MT", "ELM"], 0.97),
+    ("62296529", "Alla Torre BG(缤谷店)", "ATORRE", "R_HD", "上海", "2021-10-22", None, 1.02, ["MT", "ELM"], 0.98),
 
     # ---- CORTE（1 家，在营）
-    ("S0301", "CORTE 火焰牛排馆", "CORTE", "R_HD", "上海", "2021-07-07", None, 1.10, ["MT", "ELM", "MINI"], 0.99, "78636643"),
+    ("78636643", "CORTE 火焰牛排馆", "CORTE", "R_HD", "上海", "2021-07-07", None, 1.10, ["MT", "ELM", "MINI"], 0.99),
 
     # ---- Latina Parrilla（2 家，全部在营）
-    ("S0401", "Latina Parrilla LG(临港店)", "PARRILLA", "R_HD", "上海", "2023-07-21", None, 0.94, ["MT"], 0.97, "47445519"),
-    ("S0402", "Parrilla BG(缤谷店)", "PARRILLA", "R_HD", "上海", "2022-12-01", None, 1.00, ["MT", "ELM"], 0.98, "40144820"),
+    ("47445519", "Latina Parrilla LG(临港店)", "PARRILLA", "R_HD", "上海", "2023-07-21", None, 0.94, ["MT"], 0.97),
+    ("40144820", "Parrilla BG(缤谷店)", "PARRILLA", "R_HD", "上海", "2022-12-01", None, 1.00, ["MT", "ELM"], 0.98),
 
     # ---- @pizza（1 家，禁用）与 超点 CHAODIAN（1 家，禁用）：保留品牌与门店档案，不生成事实数据
-    ("S0501", "@pizza ALT(阿拉城店)", "ATPIZZA", "R_HD", "上海", "2022-06-06", "2026-11-30", 0.0, [], 0.0, "87555564"),
-    ("S0601", "超点 CHAODIAN(杨浦店)", "CHAODIAN", "R_HD", "上海", "2022-09-01", "2026-11-30", 0.0, [], 0.0, "44012184"),
+    ("87555564", "@pizza ALT(阿拉城店)", "ATPIZZA", "R_HD", "上海", "2022-06-06", "2026-11-30", 0.0, [], 0.0),
+    ("44012184", "超点 CHAODIAN(杨浦店)", "CHAODIAN", "R_HD", "上海", "2022-09-01", "2026-11-30", 0.0, [], 0.0),
 ]
-STORE_MCH_ID = {s[0]: s[10] for s in STORES_RAW}
 # 在营门店（会有演示事实数据的门店）；禁用门店在库但无任何事实数据
 ACTIVE_STORES = [s for s in STORES_RAW if not s[6]]
 
 # 特殊场景（用于验收“不适用/待补/缺失/拆分不一致”）：编号均指向在营门店，且该门店具备对应平台
-MISSING_DAYS = {"S0202": [date(2026, 12, 18)]}              # 乐意坊陆家嘴店 当日缺数据
-SETTLE_MISSING = {"S0204": ["ELM"]}                          # 乐意坊缤谷店 饿了么结算未回传
-DELIVERY_SINCE = {"S0401": {"MT": date(2026, 12, 5)}}        # 临港店 美团 12-05 才开通
-LOW_COST_STORES = {"S0105", "S0401"}                         # 成本覆盖率异常低（用于“待补”验收）
-ANOMALY_SPLIT_STORE = "S0103"                                # 拆分不一致异常门店（新六百店）
+MISSING_DAYS = {"74408921": [date(2026, 12, 18)]}              # 乐意坊陆家嘴店 当日缺数据
+SETTLE_MISSING = {"62296529": ["ELM"]}                          # 乐意坊缤谷店 饿了么结算未回传
+DELIVERY_SINCE = {"47445519": {"MT": date(2026, 12, 5)}}        # 临港店 美团 12-05 才开通
+LOW_COST_STORES = {"99119882", "47445519"}                         # 成本覆盖率异常低（用于“待补”验收）
+ANOMALY_SPLIT_STORE = "74955045"                                # 拆分不一致异常门店（新六百店）
 ANOMALY_CLOSED_STORE = "S0120"                               # 闭店异常门店（拉蒂娜 深圳海上世界）
 
 SEASON = {1: 1.04, 2: 0.90, 3: 0.97, 4: 1.00, 5: 1.06, 6: 1.01,
@@ -288,16 +288,16 @@ ACTIVITIES = [
 ]
 
 KEY_ACCOUNTS = [
-    ("M****2187", "LATINA", "S0103", 46800, 9),
-    ("M****3902", "LATINA", "S0101", 38600, 8),
-    ("M****7741", "LATINA", "S0110", 31200, 7),
-    ("M****1256", "ATORRE", "S0202", 27400, 8),
-    ("M****8830", "ATORRE", "S0201", 22800, 7),
-    ("M****4419", "CORTE", "S0301", 19600, 11),
-    ("M****6673", "LATINA", "S0114", 17300, 10),
-    ("M****2084", "LATINA", "S0122", 12400, 6),
-    ("M****5391", "PARRILLA", "S0402", 21600, 6),
-    ("M****9062", "PARRILLA", "S0401", 15900, 5),
+    ("M****2187", "LATINA", "74955045", 46800, 9),
+    ("M****3902", "LATINA", "17977203", 38600, 8),
+    ("M****7741", "LATINA", "23591387", 31200, 7),
+    ("M****1256", "ATORRE", "74408921", 27400, 8),
+    ("M****8830", "ATORRE", "85601480", 22800, 7),
+    ("M****4419", "CORTE", "78636643", 19600, 11),
+    ("M****6673", "LATINA", "94848931", 17300, 10),
+    ("M****2084", "LATINA", "74817440", 12400, 6),
+    ("M****5391", "PARRILLA", "40144820", 21600, 6),
+    ("M****9062", "PARRILLA", "47445519", 15900, 5),
 ]
 
 METRICS = [
@@ -431,7 +431,7 @@ def generate() -> dict[str, list]:
         items_by_brand.setdefault(item["brand_id"], []).append(item)
 
     stores = []
-    for sid, name, brand_id, region_id, city, open_date, close_date, scale, platforms, coverage, _mch_id in STORES_RAW:
+    for sid, name, brand_id, region_id, city, open_date, close_date, scale, platforms, coverage in STORES_RAW:
         stores.append({
             "store_id": sid,
             "store_name": name,
@@ -664,15 +664,15 @@ def generate() -> dict[str, list]:
 
     # 异常清单
     data["anomalies"] = [
-        {"biz_date": date(2026, 12, 18), "store_id": "S0202", "anomaly_type": "缺失", "level": "err",
+        {"biz_date": date(2026, 12, 18), "store_id": "74408921", "anomaly_type": "缺失", "level": "err",
          "detail": "营业数据源未回传当日数据（已阻断当日发布）"},
         {"biz_date": date(2026, 12, 15), "store_id": ANOMALY_SPLIT_STORE, "anomaly_type": "拆分不一致", "level": "mismatch",
          "detail": "优惠分类明细合计与优惠金额差 2.1%，两侧数值均保留"},
         {"biz_date": None, "store_id": ANOMALY_CLOSED_STORE, "anomaly_type": "闭店", "level": "closed",
          "detail": "2026-11-30 起商户中心禁用，本期无营业数据，同比已排除"},
-        {"biz_date": None, "store_id": "S0105", "anomaly_type": "待补", "level": "warn",
+        {"biz_date": None, "store_id": "99119882", "anomaly_type": "待补", "level": "warn",
          "detail": "食材成本覆盖率 62%，毛利率仅覆盖部分订单"},
-        {"biz_date": None, "store_id": "S0204", "anomaly_type": "待补", "level": "warn",
+        {"biz_date": None, "store_id": "62296529", "anomaly_type": "待补", "level": "warn",
          "detail": "饿了么结算明细未回传，佣金与配送费缺失，扣费后贡献率为待补"},
     ]
     return data
@@ -799,7 +799,7 @@ def seed(reset: bool = False) -> None:
             {"batch_date": DATA_END, "rule_code": "DQ01", "rule_name": "流水 − 优惠 = 实收", "passed": True, "detail": ""},
             {"batch_date": DATA_END, "rule_code": "DQ02", "rule_name": "门店合计 = 品牌 = 集团", "passed": True, "detail": ""},
             {"batch_date": DATA_END, "rule_code": "DQ07", "rule_name": "成本覆盖率不低于阈值", "passed": False,
-             "detail": "S0105 覆盖率 62%，S0401 覆盖率 45%"},
+             "detail": "99119882 覆盖率 62%，47445519 覆盖率 45%"},
         ])
 
         # 角色与演示账号
@@ -814,7 +814,7 @@ def seed(reset: bool = False) -> None:
             ("U_MKT", "marketing", "市场部", "mkt", None, None, None),
             ("U_BRAND", "brand_latina", "品牌负责人（拉蒂娜）", "brand", "LATINA", None, None),
             ("U_REGION", "region_east", "区域负责人（华东）", "region", None, "R_HD", None),
-            ("U_STORE", "store_jingan", "门店店长（新六百店）", "store", None, None, "S0103"),
+            ("U_STORE", "store_jingan", "门店店长（新六百店）", "store", None, None, "74955045"),
             ("U_FIN", "finance", "财务", "fin", None, None, None),
             ("U_ADMIN", "admin", "数据管理员", "admin", None, None, None),
         ]
@@ -834,7 +834,7 @@ def seed(reset: bool = False) -> None:
 
 
 def generate_store_rows() -> list[dict]:
-    """门店维表行（含商户中心店铺ID；禁用门店 status=closed、无外卖平台）。"""
+    """门店维表行（store_id 即商户中心 8 位店铺ID；禁用门店 status=closed、无外卖平台）。"""
     return [
         {
             "store_id": s[0], "store_name": s[1], "brand_id": s[2], "region_id": s[3], "city": s[4],
@@ -845,7 +845,6 @@ def generate_store_rows() -> list[dict]:
             "cost_coverage": s[9],
             "scale": s[7],
             "src_code": f"POS-{s[0]}",
-            "mch_store_id": s[10],
         }
         for s in STORES_RAW
     ]

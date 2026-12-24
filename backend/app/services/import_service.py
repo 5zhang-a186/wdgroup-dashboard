@@ -99,8 +99,8 @@ TEMPLATES: dict[str, Template] = {
                    aliases=("预算", "预算额", "月度预算", "月预算")),
         ],
         sample=[
-            {"门店ID": "S0101", "月份": "2026-12", "预算金额": "520000"},
-            {"门店ID": "S0102", "月份": "2026-12", "预算金额": "480000"},
+            {"门店ID": "17977203", "月份": "2026-12", "预算金额": "520000"},
+            {"门店ID": "62474635", "月份": "2026-12", "预算金额": "480000"},
         ],
     ),
     "sales_patch": Template(
@@ -123,7 +123,7 @@ TEMPLATES: dict[str, Template] = {
                             "订单笔数", "交易笔数", "小票数", "交易量")),
         ],
         sample=[
-            {"门店ID": "S0203", "日期": "2026-12-18", "流水": "38600", "优惠金额": "5200",
+            {"门店ID": "97251469", "日期": "2026-12-18", "流水": "38600", "优惠金额": "5200",
              "实收": "", "客流": "412", "订单数": "268"},
         ],
     ),
@@ -142,7 +142,7 @@ TEMPLATES: dict[str, Template] = {
             Column("配送费", "ship_fee", kind="float", required=False, aliases=("商家配送费", "配送成本")),
         ],
         sample=[
-            {"门店ID": "S0101", "平台ID": "MT", "日期": "2026-12-18",
+            {"门店ID": "17977203", "平台ID": "MT", "日期": "2026-12-18",
              "食材成本": "5200", "包装成本": "860", "佣金": "1450", "配送费": "620"},
         ],
     ),
@@ -162,7 +162,7 @@ TEMPLATES: dict[str, Template] = {
                    aliases=("净销售额", "结算净额", "已结算金额", "结算销售额")),
         ],
         sample=[
-            {"门店ID": "S0204", "平台ID": "ELM", "月份": "2026-11",
+            {"门店ID": "62296529", "平台ID": "ELM", "月份": "2026-11",
              "佣金": "12000", "配送费": "4800", "已结算净销售额": "168000"},
         ],
     ),
@@ -186,7 +186,7 @@ TEMPLATES: dict[str, Template] = {
             Column("打卡数", "checkin_count", kind="int", required=False),
         ],
         sample=[
-            {"门店ID": "S0101", "月份": "2026-11", "评分": "4.65", "评价数": "1280",
+            {"门店ID": "17977203", "月份": "2026-11", "评分": "4.65", "评价数": "1280",
              "差评数": "46", "服务差评": "18", "环境差评": "8", "口味差评": "12",
              "等待差评": "5", "价格差评": "2", "其他差评": "1", "收藏数": "3200", "打卡数": "860"},
         ],
@@ -604,7 +604,6 @@ def _validate_rows(
     stores: set[str],
     platforms: set[str],
     resolved: dict[str, str],
-    mch_to_store: dict[str, str],
 ) -> tuple[list[_ParsedRow], list[RowError], list[RowError]]:
     """逐行解析与校验：类型、必填、维度是否存在、业务约束。
 
@@ -649,15 +648,12 @@ def _validate_rows(
             except ValueError as exc:
                 row_errors.append(str(exc))
 
-        # 维度存在性校验：门店ID允许填看板内部编号（S0101）或商户中心 8 位店铺ID
+        # 维度存在性校验：store_id 就是商户中心 8 位店铺ID，直接比对即可
         store_id = values.get("store_id")
-        if store_id:
-            store_id = mch_to_store.get(store_id, store_id)
-            values["store_id"] = store_id
-            if store_id not in stores:
-                row_errors.append(
-                    f"门店「{store_id}」不在门店档案中（可填看板门店编号如 S0101，或商户中心 8 位店铺ID）"
-                )
+        if store_id and store_id not in stores:
+            row_errors.append(
+                f"门店「{store_id}」不在门店档案中（应填商户中心 8 位店铺ID，如 40144820）"
+            )
         platform_id = values.get("platform_id")
         if platform_id is not None and platform_id not in platforms:
             row_errors.append(f"平台ID {platform_id} 不存在")
@@ -682,17 +678,11 @@ def _validate_rows(
     return parsed, errors, skipped
 
 
-def _load_dimensions(db: Session) -> tuple[set[str], set[str], dict[str, str]]:
-    """加载门店/平台维表，并返回 8 位商户店铺ID → 看板内部门店编号 的映射。
-
-    外部导出（商户中心收银汇总、商品销售排行、外卖结算）只带 8 位店铺ID，
-    不带看板内部的 S 编号，导入时必须靠这张映射换算，否则每一行都会被判“门店不存在”。
-    """
-    rows = db.execute(select(DimStore.store_id, DimStore.mch_store_id)).all()
-    stores = {r.store_id for r in rows}
-    mch_to_store = {r.mch_store_id: r.store_id for r in rows if r.mch_store_id}
+def _load_dimensions(db: Session) -> tuple[set[str], set[str]]:
+    """加载门店/平台维表。门店主键即商户中心 8 位店铺ID，无需任何编号换算。"""
+    stores = set(db.execute(select(DimStore.store_id)).scalars().all())
     platforms = set(db.execute(select(DimPlatform.platform_id)).scalars().all())
-    return stores, platforms, mch_to_store
+    return stores, platforms
 
 
 # ---------------------------------------------------------------- 入库
@@ -847,9 +837,9 @@ def preview_import(
             "computed": {},
             "column_mapping": mapping,
         }
-    stores, platforms, mch_to_store = _load_dimensions(db)
+    stores, platforms = _load_dimensions(db)
     parsed, errors, skipped = _validate_rows(
-        db, template, rows, stores, platforms, resolved, mch_to_store
+        db, template, rows, stores, platforms, resolved
     )
 
     computed_preview: list[dict] = []
@@ -859,16 +849,8 @@ def preview_import(
             item["net_amount"] = p.values.get("net_amount")
         computed_preview.append(item)
 
-    preview_rows: list[dict] = []
-    for p in parsed[:5]:
-        row = dict(p.values)
-        # 门店ID 展示为“内部分店编号（商户店铺ID）”，避免预览只看到 S 开头编号
-        # 让人以为导入把数据改错了；同时便于核对与商户中心导出的对应关系
-        if row.get("store_id") in stores:
-            mch_id = next((m for m, s in mch_to_store.items() if s == row["store_id"]), None)
-            if mch_id:
-                row["store_id_display"] = f"{row['store_id']}（商户店铺ID {mch_id}）"
-        preview_rows.append(row)
+    # store_id 本身就是商户中心 8 位店铺ID，页面直接展示即可，不再需要额外的对照字段
+    preview_rows: list[dict] = [dict(p.values) for p in parsed[:5]]
 
     return {
         "template_code": template_code,
@@ -908,9 +890,9 @@ def submit_import(
             message += f"。文件中的列：{actual_columns}"
         raise ValueError(message)
 
-    stores, platforms, mch_to_store = _load_dimensions(db)
+    stores, platforms = _load_dimensions(db)
     parsed, errors, skipped = _validate_rows(
-        db, template, rows, stores, platforms, resolved, mch_to_store
+        db, template, rows, stores, platforms, resolved
     )
 
     inserted = updated = 0
