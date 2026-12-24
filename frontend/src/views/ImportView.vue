@@ -323,6 +323,13 @@ onMounted(async () => {
                 <span>共 <b>{{ preview.total_rows }}</b> 行</span>
                 <span class="ok">可导入 <b>{{ preview.valid_rows }}</b> 行</span>
                 <span v-if="preview.error_rows" class="err">错误 <b>{{ preview.error_rows }}</b> 行</span>
+                <span v-if="preview.skipped_rows" class="muted">已忽略 <b>{{ preview.skipped_rows }}</b> 行（汇总/无门店行）</span>
+              </div>
+
+              <div v-if="preview.skipped?.length" class="skip-tip mt10">
+                <div v-for="s in preview.skipped" :key="s.row_no" class="skip-line">
+                  第 {{ s.row_no }} 行：{{ s.message }}
+                </div>
               </div>
 
               <div v-if="aliasHints.length" class="alias-tip mt10">
@@ -351,6 +358,9 @@ onMounted(async () => {
                   >
                     <template #default="{ row }">
                       <span v-if="col.derived" class="computed-val">{{ row[col.field] ?? '—' }}</span>
+                      <template v-else-if="col.field === 'store_id'">
+                        <span :title="row.store_id_display">{{ row.store_id_display ?? row.store_id }}</span>
+                      </template>
                       <template v-else>{{ row[col.field] ?? '' }}</template>
                     </template>
                   </el-table-column>
@@ -610,4 +620,18 @@ onMounted(async () => {
 }
 
 .result-note { font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+/* 自动忽略行（汇总/无门店）提示：灰色中性，与红色错误区分 */
+.skip-tip {
+  padding: 8px 12px;
+  background: #f6f7f9;
+  border: 1px solid #e3e6eb;
+  border-radius: 8px;
+}
+
+.skip-line {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+}
 </style>

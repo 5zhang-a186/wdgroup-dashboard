@@ -375,7 +375,10 @@ export interface ImportPreview {
   total_rows: number
   valid_rows: number
   error_rows: number
+  /** 被自动忽略的行数（如商户中心导出表尾的合计行） */
+  skipped_rows?: number
   errors: Array<{ row_no: number; message: string }>
+  skipped?: Array<{ row_no: number; message: string }>
   preview: Array<Record<string, any>>
   /** 派生列（由系统按公式算好）的列名与每行计算值，用于“系统计算”展示 */
   computed?: {
@@ -403,9 +406,11 @@ export interface ImportSubmitResult {
   total_rows: number
   success_rows: number
   failed_rows: number
+  skipped_rows?: number
   insert_rows: number
   update_rows: number
   errors: Array<{ row_no: number; message: string }>
+  skipped?: Array<{ row_no: number; message: string }>
 }
 
 export interface ImportBatch {

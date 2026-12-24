@@ -275,6 +275,63 @@ class _ParsedRow:
 EXCEL_SUFFIXES = (".xlsx", ".xlsm")
 
 
+def _split_header_and_data(raw_rows: list[tuple], cell_text) -> tuple[list[str], list[tuple]]:
+    """把 Excel 原始行拆成「合并后的表头」与「数据行」。
+
+    商户中心收银汇总表是两行表头拼起来的：第 1 行给出前 21 列（日期、店铺名称、店铺ID、
+    流水金额…），第 2 行给出后 100 列（堂食实收、外卖实收…）。若只把第 1 行当表头，
+    第 2 行会被当成数据行 —— 它前 21 列恰好全空，于是每行都报“门店ID/日期不能为空”。
+
+    判定方法：从顶部开始，凡是「第 0 列或前几列无任何数据形态」的行都算表头行；
+    合并时按列位置取“第一个非空值”，保证两行表头都能落到同一列上。
+    """
+    header_lines: list[list[str]] = []
+    data_rows: list[tuple] = []
+    for idx, raw in enumerate(raw_rows):
+        texts = [cell_text(v) for v in raw]
+        # 前 3 列（日期/店铺名称/店铺ID）里有任何一个像“数据”（日期、数字、S 编号），就进入数据区
+        head = texts[:3]
+        is_data = any(_looks_like_value(v) for v in head)
+        if is_data or (header_lines and not is_data and idx > 2):
+            data_rows.append(raw)
+            continue
+        if not header_lines and not any(t for t in texts):
+            # 跳过最顶部的完全空行
+            continue
+        header_lines.append(texts)
+        if len(header_lines) >= 3:
+            # 最多认 3 行表头；超过就说明文件结构异常，避免把大量数据行当表头吞掉
+            raise ValueError("表头行过多，请检查文件是否缺少真实数据或存在说明行")
+    if not header_lines:
+        raise ValueError("Excel 文件为空或缺少表头")
+
+    width = max(len(line) for line in header_lines)
+    merged: list[str] = []
+    for col in range(width):
+        value = ""
+        for line in header_lines:
+            if col < len(line) and line[col]:
+                value = line[col]
+                break
+        merged.append(value)
+    # 去掉尾部多余空列（Excel 常见：保存时带出空白列）
+    while merged and not merged[-1]:
+        merged.pop()
+    return _dedupe_headers(merged), data_rows
+
+
+def _looks_like_value(text: str) -> bool:
+    """判断一个单元格文本是否像“数据值”（日期/数字/门店编号），而非表头文字。"""
+    text = text.strip()
+    if not text:
+        return False
+    if re.fullmatch(r"\d{8}|\d{4}[-/]\d{1,2}[-/]\d{1,2}", text):
+        return True
+    if re.fullmatch(r"-?\d+(\.\d+)?", text):
+        return True
+    return bool(re.fullmatch(r"S\d{4}", text))
+
+
 def _parse_excel(content: bytes) -> tuple[list[str], list[dict]]:
     """解析 Excel 第一个工作表。返回 (表头, 数据行字典列表)，与 CSV 解析结果结构一致。
 
@@ -294,14 +351,9 @@ def _parse_excel(content: bytes) -> tuple[list[str], list[dict]]:
         ws = wb.active
         if ws is None:
             raise ValueError("Excel 文件为空或缺少工作表")
-        rows_iter = ws.iter_rows(values_only=True)
-        header_row = next(rows_iter, None)
-        if not header_row or not any(v is not None and str(v).strip() for v in header_row):
+        raw_rows = list(ws.iter_rows(values_only=True))
+        if not raw_rows:
             raise ValueError("Excel 文件为空或缺少表头")
-        header = [("" if v is None else str(v)).strip() for v in header_row]
-        # 去掉尾部多余空列（Excel 常见：保存时带出空白列）
-        while header and not header[-1]:
-            header.pop()
 
         def cell_text(value) -> str:
             if value is None:
@@ -316,15 +368,18 @@ def _parse_excel(content: bytes) -> tuple[list[str], list[dict]]:
                 return str(int(value))
             return str(value).strip()
 
+        # 生成唯一列键：同名列（如商户中心表里“小计”出现 4 次）追加 #2、#3 防止互相覆盖
+        effective_header, data_rows = _split_header_and_data(raw_rows, cell_text)
+
         rows: list[dict] = []
-        for raw in rows_iter:
+        for raw in data_rows:
             cleaned = {}
-            for i, key in enumerate(header):
+            for i, key in enumerate(effective_header):
                 value = raw[i] if i < len(raw) else None
                 cleaned[key] = cell_text(value)
             if any(cleaned.values()):
                 rows.append(cleaned)
-        return header, rows
+        return effective_header, rows
     finally:
         wb.close()
 
@@ -385,21 +440,40 @@ def _to_month(text: str) -> str:
     return normalized
 
 
+def _dedupe_headers(header: list[str]) -> list[str]:
+    """给重复列名追加序号后缀，保证每列键唯一（如 账单数量、账单数量#2）。"""
+    counts: dict[str, int] = {}
+    result: list[str] = []
+    for item in header:
+        base = item.strip()
+        counts[base] = counts.get(base, 0) + 1
+        if counts[base] == 1:
+            result.append(base)
+        else:
+            result.append(f"{base}#{counts[base]}")
+    return result
+
+
+def _base_header(name: str) -> str:
+    """去掉唯一化序号后缀（如 账单数量#2 → 账单数量），便于列名匹配。"""
+    return re.sub(r"#\d+$", "", name or "").strip()
+
+
 def _norm_header(name: str) -> str:
     """把列名归一化成可比较形式，用于跨系统列名匹配。
 
-    处理四类最常见的写法差异，避免“一字之差就整批拒绝”：
+    处理五类最常见的写法差异，避免“一字之差就整批拒绝”：
     1. 空白：外部导出常带前后或中间空格（“店铺 ID” vs “店铺ID”）；
     2. 全角：中文输入法下可能出现全角字母数字（“ＳｔｏｒｅＩＤ”）；
     3. 备注后缀：表头常带单位或说明，如“流水金额(元)”“店铺ID（必填）”，
        括号内容属于填报说明而非列名，匹配时应忽略；
-    4. 中西文异体字：财务场景“账”与“帐”长期混用（账单/帐单、账号/帐号），
-       不统一就会出现“文件里写帐单数量、系统只认账单数”这种假性缺列。
+    4. 异体字：财务场景“账”与“帐”长期混用（账单/帐单、账号/帐号）；
+    5. 唯一化序号：同名列被追加 #2 后缀，匹配前先去掉。
     """
     if not name:
         return ""
     # NFKC 把全角字符折叠成半角，中文汉字不受影响
-    text = unicodedata.normalize("NFKC", str(name)).strip()
+    text = unicodedata.normalize("NFKC", _base_header(str(name))).strip()
     text = re.sub(r"[（(][^）)]*[)）]", "", text)
     # 异体字统一到规范写法，必须在比较前完成，否则“帐单”与“账单”永远对不上
     text = text.translate(_CN_VARIANT_TABLE)
@@ -503,6 +577,26 @@ def _missing_columns(template: Template, resolved: dict[str, str]) -> list[str]:
     return missing
 
 
+def _is_summary_row(raw: dict, resolved: dict[str, str]) -> bool:
+    """判断一行是否是“合计/汇总行”。
+
+    特征：门店ID、日期、平台ID 等主键维度全为空，但流水/金额类字段有值。
+    商户中心收银汇总表最后一行就是这种“只有金额合计、没有店铺”的行，无法入库，
+    也不应让用户误以为是自己的数据缺失。
+    """
+    def _get(field: str) -> str:
+        name = resolved.get(field)
+        return (raw.get(name, "") or "").strip() if name else ""
+
+    key_fields = ("store_id", "biz_date", "month", "platform_id")
+    has_any_key = any(_get(f) for f in key_fields)
+    if has_any_key:
+        return False
+    value_fields = ("gross_amount", "net_amount", "discount_amount", "budget_amount",
+                    "guest_count", "order_count", "food_cost")
+    return any(_get(f) for f in value_fields)
+
+
 def _validate_rows(
     db: Session,
     template: Template,
@@ -511,18 +605,26 @@ def _validate_rows(
     platforms: set[str],
     resolved: dict[str, str],
     mch_to_store: dict[str, str],
-) -> tuple[list[_ParsedRow], list[RowError]]:
+) -> tuple[list[_ParsedRow], list[RowError], list[RowError]]:
     """逐行解析与校验：类型、必填、维度是否存在、业务约束。
 
     resolved 给出“模板字段 → 文件实际表头”，取值一律走它，因此列名只要被识别过
     （标准名或别名）就能正常读到；未被识别的列不参与校验，多余列自动忽略。
+    返回 (可导入行, 错误行, 自动忽略行) 三部分——汇总行不算错误，单独列给用户看。
     """
     parsed: list[_ParsedRow] = []
     errors: list[RowError] = []
+    skipped: list[RowError] = []
 
     for index, raw in enumerate(rows, start=2):  # 第 1 行是表头
         values: dict = {}
         row_errors: list[str] = []
+        # 整行是否为“合计/汇总行”：商户中心导出在表尾带一行只有金额、无日期无店铺的合计。
+        # 这类行没有业务主键，无法入库，直接跳过并单独提示，不当作错误阻塞整批导入。
+        if _is_summary_row(raw, resolved):
+            skipped.append(RowError(index, "汇总行（无门店/日期），已自动忽略"))
+            continue
+
         for column in template.columns:
             header_name = resolved.get(column.field)
             text = (raw.get(header_name, "") if header_name else "").strip()
@@ -577,7 +679,7 @@ def _validate_rows(
             continue
         parsed.append(_ParsedRow(index, values))
 
-    return parsed, errors
+    return parsed, errors, skipped
 
 
 def _load_dimensions(db: Session) -> tuple[set[str], set[str], dict[str, str]]:
@@ -746,7 +848,9 @@ def preview_import(
             "column_mapping": mapping,
         }
     stores, platforms, mch_to_store = _load_dimensions(db)
-    parsed, errors = _validate_rows(db, template, rows, stores, platforms, resolved, mch_to_store)
+    parsed, errors, skipped = _validate_rows(
+        db, template, rows, stores, platforms, resolved, mch_to_store
+    )
 
     computed_preview: list[dict] = []
     for p in parsed[:5]:
@@ -755,6 +859,17 @@ def preview_import(
             item["net_amount"] = p.values.get("net_amount")
         computed_preview.append(item)
 
+    preview_rows: list[dict] = []
+    for p in parsed[:5]:
+        row = dict(p.values)
+        # 门店ID 展示为“内部分店编号（商户店铺ID）”，避免预览只看到 S 开头编号
+        # 让人以为导入把数据改错了；同时便于核对与商户中心导出的对应关系
+        if row.get("store_id") in stores:
+            mch_id = next((m for m, s in mch_to_store.items() if s == row["store_id"]), None)
+            if mch_id:
+                row["store_id_display"] = f"{row['store_id']}（商户店铺ID {mch_id}）"
+        preview_rows.append(row)
+
     return {
         "template_code": template_code,
         "template_name": template.name,
@@ -762,8 +877,10 @@ def preview_import(
         "total_rows": len(rows),
         "valid_rows": len(parsed),
         "error_rows": len(errors),
+        "skipped_rows": len(skipped),
         "errors": [{"row_no": e.row_no, "message": e.message} for e in errors[:50]],
-        "preview": parsed[:5] and [p.values for p in parsed[:5]] or [],
+        "skipped": [{"row_no": e.row_no, "message": e.message} for e in skipped[:20]],
+        "preview": preview_rows,
         # 派生列（系统自动算好的值）单独给一份，前端在预览表里以“系统计算”样式展示
         "computed": {
             "columns": [c.key for c in template.columns if c.derived],
@@ -792,7 +909,9 @@ def submit_import(
         raise ValueError(message)
 
     stores, platforms, mch_to_store = _load_dimensions(db)
-    parsed, errors = _validate_rows(db, template, rows, stores, platforms, resolved, mch_to_store)
+    parsed, errors, skipped = _validate_rows(
+        db, template, rows, stores, platforms, resolved, mch_to_store
+    )
 
     inserted = updated = 0
     if parsed:
@@ -837,9 +956,11 @@ def submit_import(
         "total_rows": len(rows),
         "success_rows": len(parsed),
         "failed_rows": len(errors),
+        "skipped_rows": len(skipped),
         "insert_rows": inserted,
         "update_rows": updated,
         "errors": [{"row_no": e.row_no, "message": e.message} for e in errors[:50]],
+        "skipped": [{"row_no": e.row_no, "message": e.message} for e in skipped[:20]],
     }
 
 
