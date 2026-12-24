@@ -24,7 +24,28 @@ def parse_date(value: str | None, default: date | None = None) -> date | None:
 
 
 def data_cutoff() -> date:
-    """当前数据截止日（演示环境为固定值，正式环境由新鲜度表驱动）。"""
+    """当前数据截止日（看板所有相对期间的锚点）。
+
+    取值顺序：
+    1. 优先取事实表里最新的营业日期 —— 导入一份新数据后，截止日必须跟着前移，
+       否则页面「本月/近30天」区间仍停在旧截止日，导入的新数据永远看不见；
+    2. 事实表为空时退回配置值（演示数据量少/初次启动场景），
+       保证空库也能正常解析期间而不报错。
+    注意：这里只读「营业日事实表」的最新日期，因为它是所有相对期间的主锚点；
+    若未来有更晚的外卖/会员数据而营业日尚未到，仍以营业日为准，避免区间错位。
+    """
+    from sqlalchemy import func, select
+
+    from app.db.session import SessionLocal
+    from app.models.fact import FactSalesDaily
+
+    db = SessionLocal()
+    try:
+        latest = db.execute(select(func.max(FactSalesDaily.biz_date))).scalar_one_or_none()
+    finally:
+        db.close()
+    if latest:
+        return latest
     return parse_date(settings.data_cutoff, date(2026, 12, 21))  # type: ignore[arg-type]
 
 
