@@ -29,14 +29,20 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import UserContext
 from app.models.app_meta import AppImportBatch, MetaDataFreshness
-from app.models.dim import DimPlatform, DimStore
+from app.models.dim import DimBrand, DimItem, DimPlatform, DimStore
 from app.models.fact import (
     FactBudgetMonthly,
     FactDeliveryDaily,
     FactDeliverySettleMonthly,
+    FactItemSalesDaily,
+    FactMemberDaily,
+    FactMemberKeyMonthly,
+    FactMemberTxnDaily,
     FactReviewSnapshot,
     FactSalesDaily,
+    FactWechatSnapshot,
 )
+
 
 
 @dataclass(slots=True)
@@ -86,6 +92,8 @@ STORE_ID_ALIASES = (
 MONTH_ALIASES = ("月度", "账期")
 BIZ_DATE_ALIASES = ("营业日期", "交易日期", "业务日期", "销售日期", "业务发生日期")
 PLATFORM_ID_ALIASES = ("平台", "外卖平台", "平台编码")
+# 会员等级取值（与 FactMemberTxnDaily.level 一致），导入「会员消费明细」与「重点账户」时校验
+MEMBER_LEVELS = ("普通", "银卡", "金卡", "黑金")
 
 TEMPLATES: dict[str, Template] = {
     "budget": Template(
@@ -189,6 +197,111 @@ TEMPLATES: dict[str, Template] = {
             {"门店ID": "17977203", "月份": "2026-11", "评分": "4.65", "评价数": "1280",
              "差评数": "46", "服务差评": "18", "环境差评": "8", "口味差评": "12",
              "等待差评": "5", "价格差评": "2", "其他差评": "1", "收藏数": "3200", "打卡数": "860"},
+        ],
+    ),
+    # 注意：菜品/套餐数据（FactItemSalesDaily）与营业日流水（FactSalesDaily）是完全不同的两张事实表。
+    # 菜品页的“商品/套餐排行、畅销/滞销、套餐销售额占比”全部来自菜品日销，导入营业流水不会改变菜品页，
+    # 所以菜品页必须使用本模板，且菜品编码必须在 dim_item 维表中存在（排行按维表补名称/品类）。
+    "item_sales": Template(
+        code="item_sales",
+        name="菜品 / 套餐销售明细（按门店×菜品×日×餐段）",
+        description="导入菜品或套餐的每日销量与销售额，用于「菜品与套餐」页的商品/套餐排行、畅销滞销识别、"
+                    "套餐占比与调价前后对比。菜品编码必须已在菜品档案中（如与餐段属性一致，同一菜品不同餐段分行填）。",
+        columns=[
+            Column("门店ID", "store_id", aliases=STORE_ID_ALIASES),
+            Column("日期", "biz_date", kind="date", aliases=BIZ_DATE_ALIASES),
+            # 菜品编码必填（或填菜品名称由系统按名称回查编码，见 _validate_rows）；
+            # 这里把 required 设为 False 是为了让“名称替代编码”的场景不被缺列校验提前拦下，
+            # 真正的必填判断落在行级校验里（编码与名称至少有一个且能落到菜品档案）。
+            Column("菜品编码", "item_id", required=False,
+                   aliases=("商品编码", "菜品ID", "商品ID", "套餐编码", "套餐ID", "菜品编号", "商品编号")),
+            Column("菜品名称", "item_name", required=False, aliases=("商品名称", "套餐名称", "品名")),
+            Column("餐段", "meal_period", required=False, aliases=("用餐时段", "市别", "时段")),  # 非套餐留空
+            Column("销量", "qty", kind="float", aliases=("数量", "销售数量", "售出数量", "销售份数", "份数")),
+            Column("销售额", "amount", kind="float", aliases=("销售金额", "菜品销售额", "商品销售额", "实收金额", "金额")),
+        ],
+        sample=[
+            {"门店ID": "17977203", "日期": "2026-12-18", "菜品编码": "L-经典-晚市-成人",
+             "菜品名称": "经典套餐·晚市·成人", "餐段": "晚市", "销量": "6", "销售额": "2154"},
+        ],
+    ),
+    # 会员日汇总（FactMemberDaily）与「重点账户」「会员等级」两个特殊版块的数据源不同：
+    # - 会员日汇总 → 会员页 KPI、新增会员趋势；
+    # - 会员等级结构来自个人消费明细（FactMemberTxnDaily.level），需要单独模板；
+    # - 重点账户来自月度名单表（FactMemberKeyMonthly），需要单独模板。
+    # 分成三个模板而不合并，是因为三者的主键粒度不同（日 / 人×日 / 人×月），合在一起会让用户填错粒度。
+    "member_daily": Template(
+        code="member_daily",
+        name="会员日汇总（按门店×日）",
+        description="导入门店每日会员新增、活跃、复购、消费与储值。用于会员页 KPI（新增/活跃/复购/会员消费金额/储值金额）"
+                    "与近 12 个月新增会员趋势。同一门店同一天重复导入会覆盖旧值。",
+        columns=[
+            Column("门店ID", "store_id", aliases=STORE_ID_ALIASES),
+            Column("日期", "biz_date", kind="date", aliases=BIZ_DATE_ALIASES),
+            Column("新增会员", "new_members", kind="int", required=False, aliases=("新增会员数", "新会员", "新增")),
+            Column("活跃会员", "active_members", kind="int", required=False, aliases=("活跃会员数", "活跃")),
+            Column("复购会员", "repeat_members", kind="int", required=False, aliases=("复购会员数", "复购")),
+            Column("消费次数", "txn_count", kind="int", required=False, aliases=("交易次数", "消费笔数", "订单数")),
+            Column("消费金额", "txn_amount", kind="float", required=False, aliases=("会员消费金额", "交易金额")),
+            Column("储值金额", "stored_amount", kind="float", required=False, aliases=("储值", "充值金额")),
+            Column("储值退款", "stored_refund", kind="float", required=False, aliases=("储值退款金额", "退款金额")),
+        ],
+        sample=[
+            {"门店ID": "17977203", "日期": "2026-12-18", "新增会员": "12", "活跃会员": "86",
+             "复购会员": "31", "消费次数": "118", "消费金额": "26800", "储值金额": "8600", "储值退款": "1200"},
+        ],
+    ),
+    "member_level": Template(
+        code="member_level",
+        name="会员等级结构（按门店×等级×月）",
+        description="按门店×会员等级导入会员消费金额，用于「会员等级结构」占比图。"
+                    "等级仅支持：黑金、金卡、银卡、普通；同一门店同一等级同一月份重复导入会覆盖旧值。"
+                    "该表是月度汇总口径，与「会员日汇总」的日粒度不同，页面按月份归属统计。",
+        columns=[
+            Column("门店ID", "store_id", aliases=STORE_ID_ALIASES),
+            Column("月份", "month", kind="month", aliases=MONTH_ALIASES),
+            Column("会员等级", "level", aliases=("等级", "会员级别"), required=True),
+            Column("消费次数", "txn_count", kind="int", required=False, aliases=("交易次数", "消费笔数")),
+            Column("消费金额", "txn_amount", kind="float", aliases=("会员消费金额", "交易金额")),
+            Column("储值金额", "stored_amount", kind="float", required=False, aliases=("储值", "充值金额")),
+        ],
+        sample=[
+            {"门店ID": "17977203", "月份": "2026-12", "会员等级": "金卡",
+             "消费次数": "22", "消费金额": "12600", "储值金额": "3200"},
+        ],
+    ),
+    "member_key_account": Template(
+        code="member_key_account",
+        name="重点账户名单（按门店×会员×月）",
+        description="导入市场部登记的疑似黄牛/代购重点账户月度消费（会员 ID 请用脱敏编号）。"
+                    "同一门店同月同一会员重复导入会覆盖旧值；页面只展示脱敏 ID。",
+        columns=[
+            Column("门店ID", "store_id", aliases=STORE_ID_ALIASES),
+            Column("月份", "month", kind="month", aliases=MONTH_ALIASES),
+            Column("会员ID", "member_id", aliases=("会员编号", "会员脱敏ID", "member_id")),
+            Column("消费次数", "visits", kind="int", aliases=("到店次数", "次数")),
+            Column("消费金额", "amount", kind="float", aliases=("金额", "消费额")),
+            Column("套餐数量", "set_qty", kind="int", required=False, aliases=("套餐份数", "套餐数")),
+        ],
+        sample=[
+            {"门店ID": "17977203", "月份": "2026-11", "会员ID": "M****8821",
+             "消费次数": "18", "消费金额": "26500", "套餐数量": "42"},
+        ],
+    ),
+    "wechat": Template(
+        code="wechat",
+        name="公众号月度快照（按品牌×月）",
+        description="导入品牌公众号的新增关注、取消关注数，用于营销页「公众号净增」趋势（净增 = 新增 − 取消）。"
+                    "品牌ID 见品牌字典（如 LATINA / ATORRE / CORTE / PARRILLA），快照日期按当月最后一天生成。",
+        columns=[
+            Column("品牌ID", "brand_id", aliases=("品牌编码", "品牌代码", "brand_id")),
+            Column("月份", "month", kind="month", aliases=MONTH_ALIASES),
+            Column("新增关注", "new_follow", kind="int", aliases=("新增关注数", "关注数", "新增粉丝")),
+            Column("取消关注", "unfollow", kind="int", aliases=("取消关注数", "取关数")),
+            Column("累计关注", "total_follow", kind="int", required=False, aliases=("总关注数", "粉丝总数")),
+        ],
+        sample=[
+            {"品牌ID": "LATINA", "月份": "2026-11", "新增关注": "860", "取消关注": "210", "累计关注": "32000"},
         ],
     ),
 }
@@ -330,6 +443,27 @@ def _looks_like_value(text: str) -> bool:
     if re.fullmatch(r"-?\d+(\.\d+)?", text):
         return True
     return bool(re.fullmatch(r"S\d{4}", text))
+
+
+def _is_header_row(raw: dict, header: list[str]) -> bool:
+    """CSV 中偶尔重复出现的表头行（多段数据拼接的导出文件）。
+
+    判断依据：整行所有单元格都能在原表头中找到同名项（忽略大小写/空白），
+    并且没有数据形态（日期/数字）。这样的行不能当数据行处理，否则每列都会
+    按“数字列无法转换 float”报错，把整批导入拖垮。
+    """
+    values = [str(v or "").strip() for v in raw.values()]
+    if not any(values):
+        return False
+    header_norm = {_norm_header(h) for h in header if h}
+    for v in values:
+        if not v:
+            continue
+        if _looks_like_value(v):
+            return False
+        if _norm_header(v) not in header_norm:
+            return False
+    return True
 
 
 def _parse_excel(content: bytes) -> tuple[list[str], list[dict]]:
@@ -577,23 +711,57 @@ def _missing_columns(template: Template, resolved: dict[str, str]) -> list[str]:
     return missing
 
 
-def _is_summary_row(raw: dict, resolved: dict[str, str]) -> bool:
+def _is_summary_row(raw: dict, resolved: dict[str, str], template: Template | None = None) -> bool:
     """判断一行是否是“合计/汇总行”。
 
     特征：门店ID、日期、平台ID 等主键维度全为空，但流水/金额类字段有值。
     商户中心收银汇总表最后一行就是这种“只有金额合计、没有店铺”的行，无法入库，
     也不应让用户误以为是自己的数据缺失。
+
+    template 用于区分“该模板是否真的有主键列”：像菜品导入的「菜品编码」、会员导入的
+    「会员ID」没有命中时（列名写错/文件不是该模板），整行主键都会为空，此时不能当作
+    汇总行跳过，否则会给出“0 行可导入”的误导性结果，应让必填校验正常报错。
     """
     def _get(field: str) -> str:
         name = resolved.get(field)
         return (raw.get(name, "") or "").strip() if name else ""
 
     key_fields = ("store_id", "biz_date", "month", "platform_id")
+    if template is not None and template.code == "item_sales":
+        # 菜品编码是菜品主键，但允许“只填名称”：只要编码或名称任一列被识别到，就按数据行处理；
+        # 两列都没识别到时不能把整行当汇总跳过，应让必填/档案校验正常报错。
+        if "item_id" in resolved or "item_name" in resolved:
+            key_fields = ("store_id", "biz_date", "item_id", "item_name")
+        else:
+            return False
+    elif template is not None and template.code == "member_daily":
+        if "store_id" in resolved and "biz_date" in resolved:
+            key_fields = ("store_id", "biz_date")
+        else:
+            return False
+    elif template is not None and template.code == "member_level":
+        if "store_id" in resolved and "month" in resolved:
+            key_fields = ("store_id", "month", "level")
+        else:
+            return False
+    elif template is not None and template.code == "member_key_account":
+        if "member_id" in resolved or "month" in resolved:
+            key_fields = ("store_id", "month", "member_id")
+        else:
+            return False
+    elif template is not None and template.code == "wechat":
+        if "brand_id" in resolved:
+            key_fields = ("brand_id", "month")
+        else:
+            return False
     has_any_key = any(_get(f) for f in key_fields)
     if has_any_key:
         return False
-    value_fields = ("gross_amount", "net_amount", "discount_amount", "budget_amount",
-                    "guest_count", "order_count", "food_cost")
+    value_fields = (
+        "gross_amount", "net_amount", "discount_amount", "budget_amount",
+        "guest_count", "order_count", "food_cost",
+        "qty", "amount", "new_members", "txn_amount", "new_follow",
+    )
     return any(_get(f) for f in value_fields)
 
 
@@ -610,18 +778,40 @@ def _validate_rows(
     resolved 给出“模板字段 → 文件实际表头”，取值一律走它，因此列名只要被识别过
     （标准名或别名）就能正常读到；未被识别的列不参与校验，多余列自动忽略。
     返回 (可导入行, 错误行, 自动忽略行) 三部分——汇总行不算错误，单独列给用户看。
+
+    菜品类模板额外校验菜品编码在菜品维表存在、餐段与菜品档案的餐段不冲突（避免把
+    “晚市”数据挂到午市专供套餐上算错排行）；品牌类模板校验品牌 ID 存在。
     """
     parsed: list[_ParsedRow] = []
     errors: list[RowError] = []
     skipped: list[RowError] = []
+
+    # 预加载维表：菜品（item_id→行，含 meal_period）与品牌 ID 集合。
+    # 只对需要它们的模板加载，避免每条导入都多查两张表。
+    item_dim: dict[str, DimItem] = {}
+    if template.code == "item_sales":
+        item_dim = {i.item_id: i for i in db.execute(select(DimItem)).scalars()}
+    brand_ids: set[str] = set()
+    if template.code == "wechat":
+        brand_ids = set(db.execute(select(DimBrand.brand_id)).scalars().all())
+    # 菜品类导入需要“按名称找编码”的兜底：文件里没有菜品编码列、只给了名称时，
+    # 按 dim_item.item_name 精确匹配（同名多编码视为歧义，报错让用户改用编码）。
+    name_to_items: dict[str, list[DimItem]] = {}
+    if template.code == "item_sales":
+        for item in item_dim.values():
+            name_to_items.setdefault(item.item_name, []).append(item)
 
     for index, raw in enumerate(rows, start=2):  # 第 1 行是表头
         values: dict = {}
         row_errors: list[str] = []
         # 整行是否为“合计/汇总行”：商户中心导出在表尾带一行只有金额、无日期无店铺的合计。
         # 这类行没有业务主键，无法入库，直接跳过并单独提示，不当作错误阻塞整批导入。
-        if _is_summary_row(raw, resolved):
+        if _is_summary_row(raw, resolved, template):
             skipped.append(RowError(index, "汇总行（无门店/日期），已自动忽略"))
+            continue
+        # 重复表头行（多段拼接的 CSV）：不是数据也不是汇总，直接忽略
+        if _is_header_row(raw, list(resolved.values()) or []):
+            skipped.append(RowError(index, "重复表头行，已自动忽略"))
             continue
 
         for column in template.columns:
@@ -669,6 +859,79 @@ def _validate_rows(
                 row_errors.append("流水与优惠金额不能为负数")
             # 无论文件里有没有填“实收”，一律用公式重算，保证与口径唯一来源一致
             values["net_amount"] = round(gross - discount, 2)
+
+        # 菜品类业务校验与维表映射：编码与名称至少给一个，再按档案回查/校验
+        if template.code == "item_sales" and not row_errors:
+            item_id = values.get("item_id")
+            # 只给了菜品名称（未填编码）时，按名称回查编码。
+            # 「菜品编码」在模板里设为 required=False（见模板注释），缺列/留空都在这里兜底。
+            if not item_id and values.get("item_name"):
+                candidates = name_to_items.get(values["item_name"], [])
+                if len(candidates) == 1:
+                    item_id = candidates[0].item_id
+                    values["item_id"] = item_id
+                elif not candidates:
+                    row_errors.append(f"菜品名称「{values['item_name']}」不在菜品档案中")
+                else:
+                    row_errors.append(
+                        f"菜品名称「{values['item_name']}」对应多个编码（{'、'.join(c.item_id for c in candidates[:5])}），请改填菜品编码"
+                    )
+            elif not item_id:
+                row_errors.append("菜品编码与菜品名称不能同时为空")
+            if item_id and item_id not in item_dim:
+                row_errors.append(
+                    f"菜品编码「{item_id}」不在菜品档案中（请先从「菜品与套餐」商品明细或菜品维表确认编码）"
+                )
+            if not row_errors and item_id:
+                dim = item_dim[item_id]
+                values["item_name"] = values.get("item_name") or dim.item_name
+                meal = (values.get("meal_period") or "").strip()
+                # 餐段口径：菜品档案 meal_period 非空（如午市专供）时，导入餐段必须与之一致；
+                # 档案为空的普通菜品，导入餐段允许为空（计入全餐段）。
+                if dim.meal_period and meal and dim.meal_period != meal:
+                    row_errors.append(
+                        f"菜品「{dim.item_name}」档案餐段为「{dim.meal_period}」，与导入餐段「{meal}」不一致"
+                    )
+                if dim.meal_period and not meal:
+                    values["meal_period"] = dim.meal_period
+                if values.get("amount") is None or values.get("amount") < 0:
+                    row_errors.append("销售额不能为负数")
+                if values.get("qty") is None or values["qty"] < 0:
+                    row_errors.append("销量不能为负数")
+
+        # 会员日汇总：数值型指标允许缺失（按 0 计），但不能为负（负会员/负消费无业务意义）
+        if template.code == "member_daily" and not row_errors:
+            for f, label in (("new_members", "新增会员"), ("active_members", "活跃会员"),
+                             ("repeat_members", "复购会员"), ("txn_count", "消费次数")):
+                if (values.get(f) or 0) < 0:
+                    row_errors.append(f"{label}不能为负数")
+            for f, label in (("txn_amount", "消费金额"), ("stored_amount", "储值金额"),
+                             ("stored_refund", "储值退款")):
+                if (values.get(f) or 0) < 0:
+                    row_errors.append(f"{label}不能为负数")
+
+        # 会员等级：等级必须是固定枚举，消费金额不能为负
+        if template.code == "member_level" and not row_errors:
+            if values.get("level") not in MEMBER_LEVELS:
+                row_errors.append(f"会员等级「{values.get('level')}」无效，仅支持：{'、'.join(MEMBER_LEVELS)}")
+            if (values.get("txn_amount") or 0) < 0:
+                row_errors.append("消费金额不能为负数")
+
+        # 重点账户：会员ID、消费次数、金额不能缺省为负；门店必须在 scope 内（后续条目校验）
+        if template.code == "member_key_account" and not row_errors:
+            if not (values.get("member_id") or "").strip():
+                row_errors.append("会员ID 不能为空")
+            if (values.get("visits") or 0) < 0:
+                row_errors.append("消费次数不能为负数")
+            if (values.get("amount") or 0) < 0:
+                row_errors.append("消费金额不能为负数")
+
+        # 公众号：品牌 ID 必须存在，新增/取消关注不能为负
+        if template.code == "wechat" and not row_errors:
+            if values.get("brand_id") not in brand_ids:
+                row_errors.append(f"品牌ID「{values.get('brand_id')}」不存在（如 LATINA / ATORRE / CORTE / PARRILLA）")
+            if (values.get("new_follow") or 0) < 0 or (values.get("unfollow") or 0) < 0:
+                row_errors.append("新增关注与取消关注不能为负数")
 
         if row_errors:
             errors.append(RowError(index, "；".join(row_errors)))
@@ -784,6 +1047,122 @@ def _apply(db: Session, template: Template, parsed: list[_ParsedRow]) -> tuple[i
             }
             if obj is None:
                 db.add(FactReviewSnapshot(store_id=v["store_id"], snapshot_date=snapshot_date, **payload))
+                inserted += 1
+            else:
+                for key, value in payload.items():
+                    setattr(obj, key, value)
+                updated += 1
+
+    elif template.code == "item_sales":
+        # 主键 store_id + item_id + biz_date + meal_period。同一菜品同一天午市/晚市是两行，
+        # 餐段为空（普通菜品）时主键值为 ""，与种子数据口径一致。
+        for row in parsed:
+            v = row.values
+            meal = (v.get("meal_period") or "").strip()
+            obj = db.get(FactItemSalesDaily, {
+                "store_id": v["store_id"], "item_id": v["item_id"],
+                "biz_date": v["biz_date"], "meal_period": meal,
+            })
+            if obj is None:
+                db.add(FactItemSalesDaily(
+                    store_id=v["store_id"], item_id=v["item_id"], biz_date=v["biz_date"],
+                    meal_period=meal, qty=v.get("qty") or 0, amount=v.get("amount") or 0,
+                ))
+                inserted += 1
+            else:
+                obj.qty = v.get("qty") or 0
+                obj.amount = v.get("amount") or 0
+                updated += 1
+
+    elif template.code == "member_daily":
+        for row in parsed:
+            v = row.values
+            obj = db.get(FactMemberDaily, {"store_id": v["store_id"], "biz_date": v["biz_date"]})
+            payload = {
+                "new_members": int(v.get("new_members") or 0),
+                "active_members": int(v.get("active_members") or 0),
+                "repeat_members": int(v.get("repeat_members") or 0),
+                "txn_count": int(v.get("txn_count") or 0),
+                "txn_amount": float(v.get("txn_amount") or 0),
+                "stored_amount": float(v.get("stored_amount") or 0),
+                "stored_refund": float(v.get("stored_refund") or 0),
+            }
+            if obj is None:
+                db.add(FactMemberDaily(store_id=v["store_id"], biz_date=v["biz_date"], **payload))
+                inserted += 1
+            else:
+                for key, value in payload.items():
+                    setattr(obj, key, value)
+                updated += 1
+
+    elif template.code == "member_level":
+        # 会员等级结构表 FactMemberTxnDaily 是个人粒度（member_id×store_id×biz_date），
+        # 等级结构只关心等级汇总，因此把同一门店同一等级同月的数据聚合后落到一个合成成员键
+        # （member_id="LVL-<等级>"，biz_date=当月最后一天），这样：
+        #   1) 等级结构图（按 level 汇总 txn_amount）的占比正确；
+        #   2) 不污染真实会员的个人明细（合成键满足 LVL- 前缀，且明细页按会员查询时不会被当作真实会员）。
+        # 注意：月粒度是历史数据形态（种子数据也是按月落账），与会员日汇总的日粒度是两套口径。
+        for row in parsed:
+            v = row.values
+            month = v["month"]
+            biz_date = _month_end(month)
+            member_id = f"LVL-{v['level']}"
+            obj = db.get(FactMemberTxnDaily, {
+                "member_id": member_id, "store_id": v["store_id"], "biz_date": biz_date,
+            })
+            payload = {
+                "txn_count": int(v.get("txn_count") or 0),
+                "txn_amount": float(v.get("txn_amount") or 0),
+                "stored_amount": float(v.get("stored_amount") or 0),
+                "level": v["level"],
+            }
+            if obj is None:
+                db.add(FactMemberTxnDaily(member_id=member_id, store_id=v["store_id"],
+                                          biz_date=biz_date, **payload))
+                inserted += 1
+            else:
+                for key, value in payload.items():
+                    setattr(obj, key, value)
+                updated += 1
+
+    elif template.code == "member_key_account":
+        # 重点账户月度表按 (member_id, month, store_id) 主键；brand_id 取门店所属品牌，
+        # 与 FactMemberKeyMonthly 口径一致（aggregate_key_accounts 用 brand_id 展示/导出）。
+        stores_brand = {
+            s.store_id: s.brand_id for s in db.execute(select(DimStore)).scalars()
+        }
+        for row in parsed:
+            v = row.values
+            obj = db.get(FactMemberKeyMonthly, {
+                "member_id": v["member_id"], "month": v["month"], "store_id": v["store_id"],
+            })
+            payload = {
+                "brand_id": stores_brand.get(v["store_id"], ""),
+                "visits": int(v.get("visits") or 0),
+                "amount": float(v.get("amount") or 0),
+                "set_qty": int(v.get("set_qty") or 0),
+            }
+            if obj is None:
+                db.add(FactMemberKeyMonthly(member_id=v["member_id"], month=v["month"],
+                                            store_id=v["store_id"], **payload))
+                inserted += 1
+            else:
+                for key, value in payload.items():
+                    setattr(obj, key, value)
+                updated += 1
+
+    elif template.code == "wechat":
+        for row in parsed:
+            v = row.values
+            snapshot_date = _month_end(v["month"])
+            obj = db.get(FactWechatSnapshot, {"brand_id": v["brand_id"], "snapshot_date": snapshot_date})
+            payload = {
+                "new_follow": int(v.get("new_follow") or 0),
+                "unfollow": int(v.get("unfollow") or 0),
+                "total_follow": int(v.get("total_follow") or 0),
+            }
+            if obj is None:
+                db.add(FactWechatSnapshot(brand_id=v["brand_id"], snapshot_date=snapshot_date, **payload))
                 inserted += 1
             else:
                 for key, value in payload.items():
@@ -950,9 +1329,14 @@ def submit_import(
 _DOMAIN_MAP = {
     "budget": "sales",
     "sales_patch": "sales",
+    "item_sales": "sales",
     "delivery_cost": "delivery",
     "delivery_settle": "delivery",
     "review": "review",
+    "member_daily": "member",
+    "member_level": "member",
+    "member_key_account": "member",
+    "wechat": "wechat",
 }
 
 

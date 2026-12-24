@@ -175,6 +175,8 @@ async function runSubmit() {
     }
     preview.value = null
     await loadBatches()
+    // 通知其它页面（usePageData）数据已变化：用户从集中导入页导入后，切回看板无需手动刷新
+    window.dispatchEvent(new CustomEvent('wd:data-imported'))
   } catch (error: any) {
     errorMsg.value = extractError(error)
   } finally {
@@ -205,6 +207,8 @@ async function runClear() {
     result.value = null
     file.value = null
     await loadBatches()
+    // 清空后其它页面同样需要重建：否则切回看板仍是清空前的旧数据
+    window.dispatchEvent(new CustomEvent('wd:data-imported'))
   } catch (error: any) {
     errorMsg.value = extractError(error)
     ElMessage.error(errorMsg.value)

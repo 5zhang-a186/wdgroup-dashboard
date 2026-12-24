@@ -10,6 +10,7 @@
  * - 剩余日均目标 = 缺口 / 剩余天数，剩余天数为 0 时显示“—”。
  */
 import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import { usePageData } from '@/composables/usePageData'
 import { useFilterStore } from '@/stores/filter'
@@ -24,7 +25,21 @@ import SectionExportButton from '@/components/SectionExportButton.vue'
 import SectionImportButton from '@/components/SectionImportButton.vue'
 
 const store = useFilterStore()
+const route = useRoute()
+const router = useRouter()
 const { data, loading, error } = usePageData(api.sales)
+
+/**
+ * 是否来自首页门店排行下钻（路由 query 带 from=overview）。
+ * 本页头部据此显示“返回总览”按钮：点击后回到总览并退出下钻状态，
+ * 解决用户“点进门店之后回不去”的反馈（筛选栏与面包屑也各有出口，这里是最贴近上下文的一个）。
+ */
+const fromOverview = computed(() => route.query.from === 'overview')
+
+function backToOverview() {
+  store.backToGroup()
+  router.push('/overview')
+}
 
 const drawerVisible = ref(false)
 const drawerType = ref('store_daily')
@@ -117,6 +132,10 @@ function openDetail(type: string, title: string) {
     <div v-if="error" class="notice notice-err">{{ error }}</div>
 
     <template v-if="data">
+      <div v-if="fromOverview" class="drill-back-bar">
+        <el-button size="small" type="primary" plain @click="backToOverview">← 返回经营总览</el-button>
+        <span class="drill-back-tip">当前为下钻到单个门店的视图，返回总览可恢复集团视角</span>
+      </div>
       <div class="grid g4">
         <KpiCard v-for="item in data.kpi.slice(0, 4)" :key="item.label" :kpi="item" />
       </div>
@@ -172,6 +191,22 @@ function openDetail(type: string, title: string) {
 </template>
 
 <style scoped>
+.drill-back-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border: 1px solid #cfe0f5;
+  background: #f2f7fe;
+  border-radius: 8px;
+}
+
+.drill-back-tip {
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .mix-legend {
   display: flex;
   flex-wrap: wrap;

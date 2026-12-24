@@ -106,14 +106,14 @@ function changeMeal(value: string) {
       </div>
 
       <div class="grid g23 mt12">
-        <PanelCard title="商品 / 套餐排行" hint="按销售额排名" page="items" section="ranking" import-template="sales_patch">
+        <PanelCard title="商品 / 套餐排行" hint="按销售额排名" page="items" section="ranking" import-template="item_sales">
           <template #actions>
             <el-button size="small" @click="openDetail">商品明细</el-button>
           </template>
           <DataTable :columns="rankColumns" :rows="data.rows.slice(0, 15)" :max-height="420" />
         </PanelCard>
 
-        <PanelCard title="畅销 / 滞销识别" hint="以本期销售额中位数为界" page="items" section="quadrant" import-template="sales_patch">
+        <PanelCard title="畅销 / 滞销识别" hint="以本期销售额中位数为界" page="items" section="quadrant" import-template="item_sales">
           <div class="quad-block">
             <div class="quad-title">畅销（销售额高于中位数）</div>
             <div v-for="row in quadrants.畅销" :key="row.item_id" class="quad-row">

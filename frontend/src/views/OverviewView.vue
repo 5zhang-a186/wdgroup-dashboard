@@ -87,10 +87,15 @@ const rankingColumns: TableColumn[] = [
   { key: 'status', label: '状态', type: 'status', align: 'center', width: 110 }
 ]
 
-/** 点击门店行：下钻并跳到经营页看明细 */
+/**
+ * 点击门店行：下钻并跳到经营页看明细。
+ * 下钻后筛选栏会出现“回到集团视角”按钮（见 FilterBar.vue），且顶部面包屑也可点回；
+ * 这里再给一条保底出口：路由 query 带上 from=overview，经营页头部据此渲染“返回总览”按钮。
+ * 注意：路由守卫按 fullPath 同步写 query（见 App.vue 的 watch），这里传完整路径字符串确保 from 生效。
+ */
 function drillStore(row: Record<string, any>) {
   store.drillStore(row.store_id)
-  router.push('/sales')
+  router.push({ path: '/sales', query: { from: 'overview' } })
 }
 
 /** 点击品牌柱：切到该品牌 */

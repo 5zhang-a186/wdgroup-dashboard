@@ -1,4 +1,4 @@
-﻿"""指标聚合：所有看板数字的唯一来源。
+"""指标聚合：所有看板数字的唯一来源。
 
 核心原则（与需求文档 5.3 一致）：
 1. 比率不落库，也不在门店层先算后平均；一律“先汇总分子、再汇总分母、最后相除”。
@@ -885,6 +885,11 @@ def aggregate_wechat(db: Session, brand_ids: list[str], months: list[str]) -> li
     """公众号月度净增。"""
     if not brand_ids or not months:
         return []
+    # 快照日期按“当月最后一天”落库（与点评快照同约定），窗口必须覆盖到该月最后一天：
+    # 早期写成 <= 当月 28 号，29/30/31 天的月份快照永远取不到（导入公众号快照后营销页仍为空）。
+    # 这里取上界 = 末月最后一天（由 month_end 计算），既覆盖月末快照，也不会误纳入下月数据。
+    from app.services.common import month_end
+
     rows = db.execute(
         select(
             FactWechatSnapshot.snapshot_date,
@@ -894,7 +899,7 @@ def aggregate_wechat(db: Session, brand_ids: list[str], months: list[str]) -> li
         .where(
             FactWechatSnapshot.brand_id.in_(brand_ids),
             FactWechatSnapshot.snapshot_date >= date(int(months[0][:4]), int(months[0][5:7]), 1),
-            FactWechatSnapshot.snapshot_date <= date(int(months[-1][:4]), int(months[-1][5:7]), 28),
+            FactWechatSnapshot.snapshot_date <= month_end(months[-1]),
         )
         .group_by(FactWechatSnapshot.snapshot_date)
         .order_by(FactWechatSnapshot.snapshot_date)

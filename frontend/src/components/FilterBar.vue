@@ -24,6 +24,9 @@ const showPlatform = computed(() => ['delivery', 'marketing'].includes(String(ro
 
 const visibleStores = computed(() => store.visibleStores)
 
+/** 是否处于“下钻到具体门店/品牌/区域”的状态：任一维度被收窄即显示“回到集团视角”出口 */
+const drilled = computed(() => store.store !== 'ALL' || store.brand !== 'ALL' || store.region !== 'ALL')
+
 /**
  * scope 里未限定的维度，后端约定返回字符串 'ALL'（不是 null/""），所以判断必须用 isScopeLimited。
  * 早期写成 `!!scope.brand` 会把所有角色的品牌/区域/门店都判成“锁定”，导致三个下拉全部禁用——本次修复的就是这个。
@@ -78,6 +81,18 @@ function onStoreChange(value: string) {
 function reset() {
   store.reset()
   ElMessage.success('筛选已重置')
+}
+
+/**
+ * 从下钻状态回到集团视角。
+ *
+ * 为什么单独给按钮：点击首页“门店实收排行”某一行的下钻实现是把 store/brand/region 一并改写，
+ * 结果筛选栏三个下拉同时被锁成“某品牌 · 某区域 · 某门店”，页面上除了逐个手动改回去没有别的出路，
+ * 用户会以为“点进去就回不来了”。这里给一个显式出口，且尊重权限：受限角色只能回到自己被允许的范围
+ * （由 store.backToGroup 按 scope 回写，不会越权）。
+ */
+function backToGroup() {
+  store.backToGroup()
 }
 
 // 筛选变化写入 URL，便于分享与刷新复现
@@ -178,6 +193,7 @@ watch(
       </el-select>
     </template>
 
+    <el-button v-if="drilled" size="small" type="primary" plain @click="backToGroup">回到集团视角</el-button>
     <el-button size="small" @click="reset">重置筛选</el-button>
     <span v-if="store.dict?.scope?.restricted" class="restricted" :title="lockedHint">
       当前角色数据范围受限：{{ store.dict?.scope?.store_count }} 家门店

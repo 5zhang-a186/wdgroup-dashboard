@@ -121,7 +121,7 @@ function openDetail(type: string, title: string) {
           <BaseChart :option="themeOption" :height="220" />
         </PanelCard>
 
-        <PanelCard title="公众号净增（近 6 个月）" hint="人" page="marketing" section="wechat">
+        <PanelCard title="公众号净增（近 6 个月）" hint="人" page="marketing" section="wechat" import-template="wechat">
           <BaseChart :option="wechatOption" :height="220" />
         </PanelCard>
 

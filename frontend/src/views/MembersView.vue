@@ -78,10 +78,10 @@ function openMemberDaily() {
       </div>
 
       <div class="grid g23 mt12">
-        <PanelCard title="新增会员趋势（近 12 个月）" hint="人 · 支持月度同比" page="members" section="trend">
+        <PanelCard title="新增会员趋势（近 12 个月）" hint="人 · 支持月度同比" page="members" section="trend" import-template="member_daily">
           <BaseChart :option="trendOption" :height="232" />
         </PanelCard>
-        <PanelCard title="会员等级结构" hint="按等级消费金额占比" page="members" section="levels">
+        <PanelCard title="会员等级结构" hint="按等级消费金额占比" page="members" section="levels" import-template="member_level">
           <BaseChart :option="levelOption" :height="200" :empty="!data.levels.length" />
         </PanelCard>
       </div>
@@ -93,6 +93,7 @@ function openMemberDaily() {
         page="members"
         section="key_accounts"
         :sensitive="true"
+        import-template="member_key_account"
       >
         <template #actions>
           <el-tooltip content="重点账户指被市场部登记为疑似“黄牛/代购”的会员（高频套利、批量囤券），按月维护名单；页面默认脱敏展示，明细需单独授权。" placement="top" :show-after="200">

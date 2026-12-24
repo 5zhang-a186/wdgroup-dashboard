@@ -20,7 +20,7 @@ from app.models.app_meta import MetaAnomaly, MetaDataFreshness
 from app.models.dim import DimActivity
 from app.models.fact import FactDeliveryDaily, FactMemberDaily, FactMemberTxnDaily
 from app.services import aggregation as agg
-from app.services.common import Period, data_cutoff, delta_pp, growth, months_between, ratio, shift_month
+from app.services.common import Period, data_cutoff, delta_pp, growth, month_end, months_between, ratio, shift_month
 from app.services.scope_service import ResolvedScope
 
 METRIC_VERSION = "v1.0"
@@ -462,13 +462,19 @@ def members(db: Session, ctx: UserContext, period: Period, scope: ResolvedScope)
     comp_prev = agg.aggregate_member(db, compare["comparable"], compare["prior"])
     key = agg.aggregate_key_accounts(db, scope.store_ids, period)
 
-    # 等级结构：来自会员消费明细（个人粒度），仅用于占比展示
+    # 等级结构：来自会员消费明细（个人粒度），仅用于占比展示。
+    # 注意口径边界：个人明细是“日”粒度（种子数据的真实会员按天落账），但人工导入的等级结构
+    # 是“月”粒度（落在当月最后一天）。若严格按 period.end 截断，选“本月”时当月最后一天的数据
+    # （例如 12-31 的月汇总）会被排除掉，导入后等级结构仍显示为空。因此这里按“区间覆盖到的月份”
+    # 取到当月最后一天，与会员趋势/公众号净增的“月锚点”口径保持一致；日粒度数据不受影响
+    # （它落在区间内的日期都在该月份范围内，仍会被计入）。
+    level_end = month_end(period.end.strftime("%Y-%m"))
     level_rows = db.execute(
         select(FactMemberTxnDaily.level, func.coalesce(func.sum(FactMemberTxnDaily.txn_amount), 0))
         .where(
             FactMemberTxnDaily.store_id.in_(scope.store_ids),
             FactMemberTxnDaily.biz_date >= period.start,
-            FactMemberTxnDaily.biz_date <= period.end,
+            FactMemberTxnDaily.biz_date <= level_end,
         )
         .group_by(FactMemberTxnDaily.level)
     ).all()
@@ -698,9 +704,12 @@ def reviews(db: Session, ctx: UserContext, period: Period, scope: ResolvedScope)
     review = agg.aggregate_reviews(db, scope.store_ids, period)
     brand_ids = sorted({s["brand_id"] for s in scope.stores.values() if s["store_id"] in scope.store_ids})
 
+    # 公众号净增固定看“近 6 个月”（含截止日所在月），窗口锚定数据截止日而不是固定配置月：
+    # 导入某个月份的公众号快照后，只要该月落在近 6 个月内就能看到变化；截止日随导入数据前移。
+    cutoff_month = data_cutoff().strftime("%Y-%m")
     months = months_between(
-        date(int(shift_month(settings.snapshot_month, -5)[:4]), int(shift_month(settings.snapshot_month, -5)[5:7]), 1),
-        date(int(settings.snapshot_month[:4]), int(settings.snapshot_month[5:7]), 1),
+        date(int(shift_month(cutoff_month, -5)[:4]), int(shift_month(cutoff_month, -5)[5:7]), 1),
+        date(int(cutoff_month[:4]), int(cutoff_month[5:7]), 1),
     )
     wechat = agg.aggregate_wechat(db, brand_ids, months)
 
